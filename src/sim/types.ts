@@ -203,14 +203,18 @@ export interface AdvisorTip {
 
 export interface GameState {
   seed: number;
+  seedCode: string;
   rngState: number;
   regionId: RegionId;
   difficulty: DifficultyId;
+  challengeMode: 'standard_campaign' | 'daily_challenge' | 'ironman_embargo';
+  dailyDateKey?: string;
   endlessMode: boolean;
   quarter: number;
   status: GameStatus;
 
   cashM: number;
+  lowestCashM: number;
   rdPoints: number;
   tension: number; // 0..100
   marketShare: number; // 0..100
@@ -236,6 +240,8 @@ export interface GameState {
 
   unlockedFabipedia: string[];
   recentFabipediaUnlocks: string[];
+  unlockedAchievements: string[];
+  recentAchievements: string[];
 
   totalRevenueM: number;
   peakYieldPct: number;

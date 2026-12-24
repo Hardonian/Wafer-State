@@ -1,0 +1,308 @@
+import React from 'react';
+import {
+  Award,
+  BookOpen,
+  Cpu,
+  FlaskConical,
+  PanelRight,
+  Save,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { TOTAL_FABIPEDIA_ENTRIES } from '../sim/achievements';
+import { REGIONS } from '../sim/regions';
+import { TECH_TREE, canResearchTech } from '../sim/techTree';
+import type { GameState, NodeTier } from '../sim/types';
+import { CAMPAIGN_QUARTERS } from '../sim/types';
+
+interface TopHudProps {
+  state: GameState;
+  audioMuted: boolean;
+  sidebarOpen: boolean;
+  onSelectNode: (node: NodeTier) => void;
+  onOpenTech: () => void;
+  onOpenFabipedia: (entryId?: string) => void;
+  onOpenAwards: () => void;
+  onOpenSaveMenu: () => void;
+  onToggleAudio: () => void;
+  onToggleSidebar: () => void;
+}
+
+export const TopHud: React.FC<TopHudProps> = ({
+  state,
+  audioMuted,
+  sidebarOpen,
+  onSelectNode,
+  onOpenTech,
+  onOpenFabipedia,
+  onOpenAwards,
+  onOpenSaveMenu,
+  onToggleAudio,
+  onToggleSidebar,
+}) => {
+  const r = state.resources;
+  const y = state.yieldBreakdown;
+  const region = REGIONS[state.regionId];
+  const affordableTechCount = TECH_TREE.filter(
+    (t) => canResearchTech(t.id, state.unlockedTechs, state.rdPoints).ok,
+  ).length;
+
+  const powerOk = r.powerSupplyMW >= r.powerDemandMW;
+  const upwOk = r.upwSupplyML >= r.upwDemandML;
+  const coolOk = r.coolingCapacity >= r.thermalLoad;
+
+  return (
+    <header className="glass-panel z-30 flex items-center gap-2 border-b border-cyan-400/20 px-2.5 py-1.5 overflow-x-auto no-scrollbar sm:px-3.5">
+      {/* Brand + Quarter */}
+      <div className="flex shrink-0 items-center gap-2 border-r border-slate-700/70 pr-2.5">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/50 bg-gradient-to-br from-cyan-500/25 to-violet-500/25">
+          <Cpu className="h-4 w-4 text-cyan-300" />
+        </div>
+        <div className="leading-tight">
+          <div className="text-xs font-extrabold tracking-wider text-white whitespace-nowrap">
+            WAFER STATE
+          </div>
+          <div className="font-mono text-[10px] text-cyan-300 whitespace-nowrap">
+            {state.endlessMode
+              ? `∞ Q${state.quarter}`
+              : `Q${Math.min(state.quarter, CAMPAIGN_QUARTERS)}/${CAMPAIGN_QUARTERS}`}{' '}
+            · {region.name.split(' ')[0]}
+          </div>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="flex flex-1 items-center gap-1.5 min-w-0">
+        {/* Cash */}
+        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[74px]">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Cash</span>
+          <span
+            className={`font-mono text-xs font-extrabold tabular-nums ${
+              state.cashM < 40 ? 'text-rose-400' : 'text-amber-300'
+            }`}
+          >
+            ${Math.round(state.cashM)}M
+          </span>
+          <span
+            className={`font-mono text-[9px] ${
+              r.netCashM >= 0 ? 'text-emerald-400' : 'text-rose-400'
+            }`}
+          >
+            {r.netCashM >= 0 ? '+' : ''}
+            ${Math.round(r.netCashM)}M/q
+          </span>
+        </div>
+
+        {/* Active Process Node Selector */}
+        <div className="flex shrink-0 flex-col rounded-lg border border-violet-400/35 bg-slate-900/80 px-2 py-1 min-w-[78px]">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Node</span>
+          <select
+            aria-label="Active Process Node"
+            value={state.activeNode}
+            onChange={(e) => onSelectNode(e.target.value as NodeTier)}
+            className="bg-transparent font-mono text-xs font-extrabold text-violet-300 focus:outline-none cursor-pointer"
+          >
+            {state.unlockedNodes.map((n) => (
+              <option key={n} value={n} className="bg-slate-900 text-white">
+                {n}
+              </option>
+            ))}
+          </select>
+          <span className="font-mono text-[9px] text-slate-400">Goal ≤2nm</span>
+        </div>
+
+        {/* Yield % */}
+        <button
+          type="button"
+          onClick={() => onOpenFabipedia('tech_murphy_yield')}
+          title="Click to learn Murphy-Poisson Yield Physics"
+          className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 text-left transition hover:border-emerald-400/50 min-w-[68px]"
+        >
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Yield</span>
+          <span
+            className={`font-mono text-xs font-extrabold tabular-nums ${
+              y.yieldPct >= 75
+                ? 'text-emerald-300'
+                : y.yieldPct >= 58
+                  ? 'text-amber-300'
+                  : 'text-rose-400'
+            }`}
+          >
+            {y.yieldPct.toFixed(1)}%
+          </span>
+          <span className="font-mono text-[9px] text-slate-400">Goal 75%</span>
+        </button>
+
+        {/* Market Share */}
+        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[68px]">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Share</span>
+          <span className="font-mono text-xs font-extrabold text-cyan-300 tabular-nums">
+            {state.marketShare.toFixed(1)}%
+          </span>
+          <span className="font-mono text-[9px] text-slate-400">Goal 35%</span>
+        </div>
+
+        {/* Power / UPW / Cooling compact gauges */}
+        <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
+          <div
+            className={`flex flex-col rounded-lg border px-2 py-1 min-w-[74px] ${
+              powerOk
+                ? 'border-slate-700/60 bg-slate-900/70'
+                : 'border-rose-500/60 bg-rose-950/50'
+            }`}
+          >
+            <span className="text-[9px] font-bold uppercase text-slate-400">Power</span>
+            <span className={`font-mono text-[11px] font-bold ${powerOk ? 'text-amber-200' : 'text-rose-300'}`}>
+              {Math.round(r.powerDemandMW)}/{Math.round(r.powerSupplyMW)}MW
+            </span>
+            <span className="font-mono text-[9px] text-slate-400">{powerOk ? 'Stable' : 'SAG!'}</span>
+          </div>
+
+          <div
+            className={`flex flex-col rounded-lg border px-2 py-1 min-w-[74px] ${
+              upwOk
+                ? 'border-slate-700/60 bg-slate-900/70'
+                : 'border-rose-500/60 bg-rose-950/50'
+            }`}
+          >
+            <span className="text-[9px] font-bold uppercase text-slate-400">UPW Water</span>
+            <span className={`font-mono text-[11px] font-bold ${upwOk ? 'text-cyan-200' : 'text-rose-300'}`}>
+              {Math.round(r.upwDemandML)}/{Math.round(r.upwSupplyML)}ML
+            </span>
+            <span className="font-mono text-[9px] text-slate-400">{upwOk ? 'Pure' : 'DRY!'}</span>
+          </div>
+
+          <div
+            className={`flex flex-col rounded-lg border px-2 py-1 min-w-[70px] ${
+              coolOk
+                ? 'border-slate-700/60 bg-slate-900/70'
+                : 'border-amber-500/60 bg-amber-950/50'
+            }`}
+          >
+            <span className="text-[9px] font-bold uppercase text-slate-400">Cooling</span>
+            <span className={`font-mono text-[11px] font-bold ${coolOk ? 'text-sky-200' : 'text-amber-300'}`}>
+              {Math.round(r.thermalLoad)}/{Math.round(r.coolingCapacity)}
+            </span>
+            <span className="font-mono text-[9px] text-slate-400">{coolOk ? 'Cool' : 'HOT!'}</span>
+          </div>
+        </div>
+
+        {/* Tension Bar */}
+        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[84px]">
+          <div className="flex items-center justify-between text-[9px] font-bold uppercase text-slate-400">
+            <span>Tension</span>
+            <span
+              className={`font-mono ${
+                state.tension >= 75
+                  ? 'text-rose-400'
+                  : state.tension >= 45
+                    ? 'text-amber-300'
+                    : 'text-emerald-300'
+              }`}
+            >
+              {Math.round(state.tension)}
+            </span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`h-full transition-all duration-300 ${
+                state.tension >= 75
+                  ? 'bg-rose-500'
+                  : state.tension >= 45
+                    ? 'bg-amber-400'
+                    : 'bg-emerald-400'
+              }`}
+              style={{ width: `${Math.min(100, Math.max(2, state.tension))}%` }}
+            />
+          </div>
+          <span className="mt-0.5 font-mono text-[9px] text-slate-400">
+            {r.tensionDelta >= 0 ? `+${r.tensionDelta.toFixed(1)}` : r.tensionDelta.toFixed(1)}/q
+          </span>
+        </div>
+
+        {/* R&D */}
+        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[66px]">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">R&amp;D</span>
+          <span className="font-mono text-xs font-extrabold text-indigo-300 tabular-nums">
+            {Math.floor(state.rdPoints)}
+          </span>
+          <span className="font-mono text-[9px] text-slate-400">+{r.rdPerQuarter}/q</span>
+        </div>
+      </div>
+
+      {/* Action Buttons (>=44px friendly height) */}
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onOpenTech}
+          title="Open Tech Tree (Shortcut: T)"
+          className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-violet-400/45 bg-violet-500/20 px-2.5 text-xs font-bold text-violet-100 transition hover:bg-violet-500/30"
+        >
+          <FlaskConical className="h-3.5 w-3.5 text-violet-300" />
+          <span className="hidden sm:inline">Tech</span>
+          {affordableTechCount > 0 && (
+            <span className="rounded-full bg-emerald-400 px-1.5 py-0.2 font-mono text-[10px] font-extrabold text-slate-950">
+              {affordableTechCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenFabipedia()}
+          title="Open Fabipedia Encyclopedia (Shortcut: F)"
+          className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2.5 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/25"
+        >
+          <BookOpen className="h-3.5 w-3.5 text-cyan-300" />
+          <span className="hidden md:inline">Fabipedia</span>
+          <span className="font-mono text-[10px] text-cyan-200">
+            {state.unlockedFabipedia.length}/{TOTAL_FABIPEDIA_ENTRIES}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenAwards}
+          title="Achievements & Daily Leaderboard"
+          className="flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/90 px-2 text-xs font-semibold text-amber-200 hover:border-amber-400/50"
+        >
+          <Award className="h-3.5 w-3.5" />
+          <span className="hidden xl:inline font-mono text-[10px]">
+            {state.unlockedAchievements.length}/14
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSaveMenu}
+          title="Save / Export / Settings"
+          className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900/90 text-slate-200 hover:border-cyan-400/50"
+        >
+          <Save className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleAudio}
+          title="Toggle Procedural SFX (Shortcut: M)"
+          className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900/90 text-slate-200 hover:border-cyan-400/50"
+        >
+          {audioMuted ? <VolumeX className="h-3.5 w-3.5 text-slate-400" /> : <Volume2 className="h-3.5 w-3.5 text-emerald-300" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          title="Toggle Telemetry Panel"
+          className={`flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border transition ${
+            sidebarOpen
+              ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200'
+              : 'border-slate-700 bg-slate-900/90 text-slate-300'
+          }`}
+        >
+          <PanelRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </header>
+  );
+};

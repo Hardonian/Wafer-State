@@ -1,0 +1,327 @@
+import React, { useState } from 'react';
+import {
+  Calendar,
+  Cpu,
+  Flame,
+  HelpCircle,
+  Play,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  Trophy,
+} from 'lucide-react';
+import { DIFFICULTY_LIST } from '../sim/balance';
+import {
+  CHALLENGE_MODE_LIST,
+  type ChallengeModeId,
+  formatShareableSeed,
+  getDailyChallengeSpec,
+} from '../sim/challenges';
+import { REGION_LIST } from '../sim/regions';
+import type { PersistentProfile } from '../sim/save';
+import type { DifficultyId, RegionId } from '../sim/types';
+
+interface SetupModalProps {
+  hasSavedGame: boolean;
+  profile: PersistentProfile;
+  onResumeSaved: () => void;
+  onStartNew: (opts: {
+    regionId: RegionId;
+    difficulty: DifficultyId;
+    challengeMode: ChallengeModeId;
+    seedCode: string;
+  }) => void;
+  onOpenFabipedia: (entryId?: string) => void;
+}
+
+export const SetupModal: React.FC<SetupModalProps> = ({
+  hasSavedGame,
+  profile,
+  onResumeSaved,
+  onStartNew,
+  onOpenFabipedia,
+}) => {
+  const [challengeMode, setChallengeMode] = useState<ChallengeModeId>('standard_campaign');
+  const [regionId, setRegionId] = useState<RegionId>('pacific-island');
+  const [difficulty, setDifficulty] = useState<DifficultyId>('standard');
+  const [seedCode, setSeedCode] = useState<string>(() =>
+    formatShareableSeed(Math.floor(Date.now() % 100000)),
+  );
+
+  const daily = getDailyChallengeSpec();
+  const dailyBest = profile.dailyScores.find((d) => d.dateKey === daily.dateKey);
+
+  const randomizeSeed = () => {
+    const next = formatShareableSeed(Math.floor(Math.random() * 999999));
+    setSeedCode(next);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-md sm:p-6">
+      <div className="w-full max-w-4xl max-h-[94dvh] overflow-y-auto rounded-2xl border border-cyan-400/35 bg-[#0b1322] p-4 shadow-[0_24px_80px_rgba(0,0,0,0.8)] sm:p-6">
+        {/* Hero Header */}
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cyan-400/50 bg-gradient-to-br from-cyan-500/25 via-indigo-500/25 to-emerald-500/20 shadow-[0_0_24px_rgba(34,211,238,0.2)]">
+              <Cpu className="h-6 w-6 text-cyan-300" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-extrabold tracking-wider text-white sm:text-2xl">
+                  WAFER STATE
+                </h1>
+                <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tracking-widest text-cyan-300">
+                  3D MEGAFAB EDITION
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-300 sm:text-sm">
+                Build a coupled cleanroom campus, master real Murphy–Poisson yield physics, and reach{' '}
+                <strong className="text-cyan-300">2nm / 1.4nm High-NA</strong> at{' '}
+                <strong className="text-emerald-300">≥75% yield</strong> &amp;{' '}
+                <strong className="text-amber-300">≥35% share</strong> in 40 quarters.
+              </p>
+            </div>
+          </div>
+
+          {hasSavedGame && (
+            <button
+              type="button"
+              onClick={onResumeSaved}
+              className="flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-4 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/30"
+            >
+              <Play className="h-4 w-4" />
+              Resume Saved Campus
+            </button>
+          )}
+        </div>
+
+        {/* Challenge Mode Selector */}
+        <div className="mt-4">
+          <div className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+            1. Select Mode
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {CHALLENGE_MODE_LIST.map((mode) => {
+              const active = challengeMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setChallengeMode(mode.id)}
+                  className={`flex flex-col rounded-xl border p-3 text-left transition ${
+                    active
+                      ? 'border-cyan-400 bg-cyan-500/15 shadow-[0_0_20px_rgba(34,211,238,0.16)]'
+                      : 'border-slate-700/70 bg-slate-900/70 hover:border-slate-500'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-sm font-bold text-white">
+                      {mode.id === 'daily_challenge' ? (
+                        <Calendar className="h-4 w-4 text-amber-300" />
+                      ) : mode.id === 'ironman_embargo' ? (
+                        <Flame className="h-4 w-4 text-rose-400" />
+                      ) : (
+                        <Sparkles className="h-4 w-4 text-cyan-300" />
+                      )}
+                      {mode.name}
+                    </span>
+                    <span className="rounded-full bg-slate-800 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-300">
+                      {mode.badge}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+                    {mode.tagline}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Daily Challenge Banner OR Region + Difficulty Picker */}
+        {challengeMode === 'daily_challenge' ? (
+          <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                  Daily Fab Challenge · {daily.dateKey} (UTC)
+                </div>
+                <div className="mt-1 text-sm font-bold text-white">
+                  Seed <span className="font-mono text-cyan-300">{daily.seedCode}</span> · Corridor:{' '}
+                  <span className="text-emerald-300">
+                    {REGION_LIST.find((r) => r.id === daily.regionId)?.name}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-300">
+                  Target Benchmark Score: <strong className="text-amber-300">{daily.targetScore}</strong> · Everyone plays the exact same deterministic event sequence today.
+                </p>
+              </div>
+              {dailyBest && (
+                <div className="rounded-lg border border-emerald-400/40 bg-emerald-950/60 px-3 py-2 text-right">
+                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-emerald-300">
+                    <Trophy className="h-3.5 w-3.5" /> Today’s Local Best
+                  </div>
+                  <div className="font-mono text-lg font-extrabold text-white">{dailyBest.score}</div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* 4 Regions */}
+            <div className="mt-4">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                  2. Choose Founding Semiconductor Corridor
+                </span>
+                {challengeMode === 'ironman_embargo' && (
+                  <span className="flex items-center gap-1 text-[11px] font-semibold text-rose-300">
+                    <ShieldAlert className="h-3.5 w-3.5" /> Ironman: Tension starts at 65 + permanent tariffs
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                {REGION_LIST.map((r) => {
+                  const selected = regionId === r.id;
+                  return (
+                    <div
+                      key={r.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setRegionId(r.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setRegionId(r.id);
+                        }
+                      }}
+                      className={`cursor-pointer rounded-xl border p-3.5 transition ${
+                        selected
+                          ? 'border-cyan-400 bg-slate-800/95 shadow-[0_0_22px_rgba(34,211,238,0.18)]'
+                          : 'border-slate-700/70 bg-slate-900/70 hover:border-slate-500'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-extrabold text-white">{r.name}</div>
+                          <div className="text-[11px] text-cyan-300">{r.tagline}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenFabipedia(r.fabipediaId);
+                          }}
+                          title="Read in Fabipedia"
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-600/80 bg-slate-900 text-slate-300 hover:border-cyan-400 hover:text-cyan-300"
+                        >
+                          <HelpCircle className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="mt-2 space-y-0.5 text-[11px]">
+                        {r.strengths.slice(0, 2).map((s) => (
+                          <div key={s} className="text-emerald-300">
+                            + {s}
+                          </div>
+                        ))}
+                        {r.hazards.map((h) => (
+                          <div key={h} className="text-amber-300">
+                            − {h}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-2 border-t border-slate-700/60 pt-1.5 font-mono text-[10px] text-slate-400">
+                        {r.startingGrantText} · Start Tension {r.startingTension}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Difficulty Vibe + Shareable Seed */}
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="md:col-span-2">
+                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                  3. Difficulty Vibe
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {DIFFICULTY_LIST.map((d) => {
+                    const active = difficulty === d.id;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setDifficulty(d.id)}
+                        className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                          active
+                            ? 'border-cyan-400 bg-cyan-500/15 text-white'
+                            : 'border-slate-700/70 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{d.name}</div>
+                        <div className="mt-0.5 text-[10px] leading-snug text-slate-400">
+                          {d.tagline}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                  Shareable Seed Code
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={seedCode}
+                    onChange={(e) => setSeedCode(e.target.value.toUpperCase().slice(0, 24))}
+                    aria-label="Campaign Seed Code"
+                    placeholder="WFR-2026-A7"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3 font-mono text-xs font-bold text-cyan-200 focus:border-cyan-400 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={randomizeSeed}
+                    title="New Random Seed"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-400"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Share this code so friends face identical events.
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Friendly 15-Second Primer + Launch CTA */}
+        <div className="mt-5 flex flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 sm:flex-row sm:items-center">
+          <div className="text-[11px] leading-relaxed text-slate-300">
+            <strong className="text-white">New to chipmaking?</strong> No jargon required! Every building has a friendly nickname (<em>Laser Printer</em>, <em>Chip Spa</em>, <em>Mega Fan</em>), Dr. Maya Lin coaches your first move, and any <strong className="text-cyan-300">?</strong> opens the collectible <strong>Fabipedia</strong>.
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onStartNew({
+                regionId: challengeMode === 'daily_challenge' ? daily.regionId : regionId,
+                difficulty: challengeMode === 'daily_challenge' ? daily.difficulty : difficulty,
+                challengeMode,
+                seedCode: challengeMode === 'daily_challenge' ? daily.seedCode : formatShareableSeed(seedCode),
+              })
+            }
+            className="flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-300/70 bg-gradient-to-r from-cyan-600 via-sky-600 to-indigo-600 px-6 py-2.5 text-sm font-extrabold text-white shadow-[0_0_28px_rgba(34,211,238,0.3)] transition hover:brightness-110 active:scale-[0.98]"
+          >
+            <Play className="h-4 w-4 fill-current" />
+            Commission Megafab
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,1293 @@
+import { evaluateAchievements } from './achievements';
+import { DIFFICULTIES, VICTORY_TARGET } from './balance';
+import { BUILDINGS, getLevelScale, getUpgradeCostM } from './buildings';
+import {
+  CHALLENGE_MODES,
+  type ChallengeModeId,
+  formatShareableSeed,
+  getDailyChallengeSpec,
+} from './challenges';
+import { EVENT_BY_ID, GAME_EVENTS } from './events';
+import { nextRngStep, normalizeSeed } from './prng';
+import { REGIONS } from './regions';
+import { TECH_BY_ID, canResearchTech } from './techTree';
+import type {
+  ActiveEffect,
+  BuildingInstance,
+  BuildingType,
+  DifficultyId,
+  GameState,
+  GridTile,
+  NodeTier,
+  RegionId,
+  ResourceSnapshot,
+  VisualCue,
+  YieldBreakdown,
+} from './types';
+import { CAMPAIGN_QUARTERS, GRID_COLS, GRID_ROWS } from './types';
+import { NODE_ORDER, PROCESS_NODES, computeYieldBreakdown } from './yieldPhysics';
+
+const BASE_GRID_POWER_MW = 26;
+const BASE_UPW_ML = 9;
+const BASE_COOLING_CAP = 14;
+const BASE_CLEANROOM_SCORE = 18;
+const BASE_PACKAGING_CAP = 6;
+
+function clamp(v: number, lo: number, hi: number): number {
+  if (!Number.isFinite(v)) return lo;
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function addUnique(list: string[], ids: string[]): { next: string[]; added: string[] } {
+  const set = new Set(list);
+  const added: string[] = [];
+  for (const id of ids) {
+    if (id && !set.has(id)) {
+      set.add(id);
+      added.push(id);
+    }
+  }
+  return { next: Array.from(set), added };
+}
+
+function getTechAggregate(unlockedTechs: readonly string[]) {
+  let defectMultiplier = 1;
+  let powerSupplyMultiplier = 1;
+  let upwEfficiencyMultiplier = 1;
+  let coolingMultiplier = 1;
+  let packagingMultiplier = 1;
+  let cleanroomBonus = 0;
+  let talentBonus = 0;
+  let rdMultiplier = 1;
+  let tensionPerQuarterDelta = 0;
+  let buildCostMultiplier = 1;
+  let marketShareCapBonus = 0;
+  let supplyEventMitigation = 0;
+  let maturityRateBonus = 0;
+
+  for (const id of unlockedTechs) {
+    const t = TECH_BY_ID[id];
+    if (!t) continue;
+    const e = t.effects;
+    if (e.defectMultiplier) defectMultiplier *= e.defectMultiplier;
+    if (e.powerSupplyMultiplier) powerSupplyMultiplier *= e.powerSupplyMultiplier;
+    if (e.upwEfficiencyMultiplier) upwEfficiencyMultiplier *= e.upwEfficiencyMultiplier;
+    if (e.coolingMultiplier) coolingMultiplier *= e.coolingMultiplier;
+    if (e.packagingMultiplier) packagingMultiplier *= e.packagingMultiplier;
+    if (e.cleanroomBonus) cleanroomBonus += e.cleanroomBonus;
+    if (e.talentBonus) talentBonus += e.talentBonus;
+    if (e.rdMultiplier) rdMultiplier *= e.rdMultiplier;
+    if (e.tensionPerQuarterDelta) tensionPerQuarterDelta += e.tensionPerQuarterDelta;
+    if (e.buildCostMultiplier) buildCostMultiplier *= e.buildCostMultiplier;
+    if (e.marketShareCapBonus) marketShareCapBonus += e.marketShareCapBonus;
+    if (e.supplyEventMitigation) supplyEventMitigation = Math.min(0.65, supplyEventMitigation + e.supplyEventMitigation);
+    if (e.maturityRateBonus) maturityRateBonus += e.maturityRateBonus;
+  }
+
+  return {
+    defectMultiplier,
+    powerSupplyMultiplier,
+    upwEfficiencyMultiplier,
+    coolingMultiplier,
+    packagingMultiplier,
+    cleanroomBonus,
+    talentBonus,
+    rdMultiplier,
+    tensionPerQuarterDelta,
+    buildCostMultiplier,
+    marketShareCapBonus,
+    supplyEventMitigation,
+    maturityRateBonus,
+  };
+}
+
+function getActiveEffectsAggregate(effects: readonly ActiveEffect[]) {
+  let cashPerQuarterM = 0;
+  let rdMultiplier = 1;
+  let powerSupplyMultiplier = 1;
+  let upwSupplyMultiplier = 1;
+  let coolingMultiplier = 1;
+  let defectMultiplier = 1;
+  let tensionPerQuarter = 0;
+  let buildCostMultiplier = 1;
+  let revenueMultiplier = 1;
+
+  for (const eff of effects) {
+    if (eff.delayQuarters > 0 || eff.remainingQuarters <= 0) continue;
+    const m = eff.modifiers;
+    if (m.cashPerQuarterM) cashPerQuarterM += m.cashPerQuarterM;
+    if (m.rdMultiplier) rdMultiplier *= m.rdMultiplier;
+    if (m.powerSupplyMultiplier) powerSupplyMultiplier *= m.powerSupplyMultiplier;
+    if (m.upwSupplyMultiplier) upwSupplyMultiplier *= m.upwSupplyMultiplier;
+    if (m.coolingMultiplier) coolingMultiplier *= m.coolingMultiplier;
+    if (m.defectMultiplier) defectMultiplier *= m.defectMultiplier;
+    if (m.tensionPerQuarter) tensionPerQuarter += m.tensionPerQuarter;
+    if (m.buildCostMultiplier) buildCostMultiplier *= m.buildCostMultiplier;
+    if (m.revenueMultiplier) revenueMultiplier *= m.revenueMultiplier;
+  }
+
+  return {
+    cashPerQuarterM,
+    rdMultiplier,
+    powerSupplyMultiplier,
+    upwSupplyMultiplier,
+    coolingMultiplier,
+    defectMultiplier,
+    tensionPerQuarter,
+    buildCostMultiplier,
+    revenueMultiplier,
+  };
+}
+
+export function getEffectiveBuildCostM(state: GameState, type: BuildingType): number {
+  const region = REGIONS[state.regionId];
+  const techAgg = getTechAggregate(state.unlockedTechs);
+  const effAgg = getActiveEffectsAggregate(state.activeEffects);
+  const mult = region.modifiers.buildCostMultiplier * techAgg.buildCostMultiplier * effAgg.buildCostMultiplier;
+  return Math.max(8, Math.round(BUILDINGS[type].costM * mult));
+}
+
+export function getEffectiveUpgradeCostM(state: GameState, building: BuildingInstance): number {
+  const region = REGIONS[state.regionId];
+  const techAgg = getTechAggregate(state.unlockedTechs);
+  const effAgg = getActiveEffectsAggregate(state.activeEffects);
+  const mult = region.modifiers.buildCostMultiplier * techAgg.buildCostMultiplier * effAgg.buildCostMultiplier;
+  return Math.max(8, getUpgradeCostM(building.type, building.level, mult));
+}
+
+function getNeighbors(grid: GridTile[][], x: number, y: number): BuildingInstance[] {
+  const result: BuildingInstance[] = [];
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  for (const [dx, dy] of dirs) {
+    const nx = x + (dx ?? 0);
+    const ny = y + (dy ?? 0);
+    const nb = grid[ny]?.[nx]?.building;
+    if (nb) result.push(nb);
+  }
+  return result;
+}
+
+export function evaluateCampus(state: GameState): {
+  resources: ResourceSnapshot;
+  yieldBreakdown: YieldBreakdown;
+  updatedGrid: GridTile[][];
+} {
+  const region = REGIONS[state.regionId];
+  const diff = DIFFICULTIES[state.difficulty];
+  const node = PROCESS_NODES[state.activeNode];
+  const tech = getTechAggregate(state.unlockedTechs);
+  const eff = getActiveEffectsAggregate(state.activeEffects);
+
+  let powerSupplyMW = BASE_GRID_POWER_MW * region.modifiers.powerMultiplier * tech.powerSupplyMultiplier * eff.powerSupplyMultiplier;
+  let powerDemandMW = 0;
+  let upwSupplyML = BASE_UPW_ML * region.modifiers.upwMultiplier * tech.upwEfficiencyMultiplier * eff.upwSupplyMultiplier;
+  let upwDemandML = 0;
+  let coolingCapacity = BASE_COOLING_CAP * region.modifiers.coolingMultiplier * tech.coolingMultiplier * eff.coolingMultiplier;
+  let thermalLoad = 0;
+  let packagingCapacity = BASE_PACKAGING_CAP * tech.packagingMultiplier;
+  let cleanroomScore = BASE_CLEANROOM_SCORE + tech.cleanroomBonus;
+  let metrologyCoverage = 0;
+  let talentSkill = region.startingTalent + tech.talentBonus;
+  let waferStarts = 0;
+  let rdPerQuarter = 3; // baseline engineering drift
+  let upkeepM = 0;
+  let tensionRelief = 0;
+  let adjacencyYieldSum = 0;
+  let lithoCount = 0;
+
+  // First pass: clone grid & compute adjacency bonuses + aggregate resources
+  const updatedGrid: GridTile[][] = state.grid.map((row) =>
+    row.map((tile) => ({
+      ...tile,
+      building: tile.building ? { ...tile.building } : null,
+    })),
+  );
+
+  for (let y = 0; y < GRID_ROWS; y++) {
+    const row = updatedGrid[y];
+    if (!row) continue;
+    for (let x = 0; x < GRID_COLS; x++) {
+      const tile = row[x];
+      if (!tile || !tile.building) continue;
+      const b = tile.building;
+      const def = BUILDINGS[b.type];
+      const scale = getLevelScale(b.level);
+      const nbs = getNeighbors(updatedGrid, x, y);
+
+      const synergyMatches = nbs.filter((n) => def.adjacencySynergies.includes(n.type)).length;
+      const padMatch =
+        (b.type === 'upw_plant' && tile.padBonus === 'aquifer') ||
+        (b.type === 'cooling_tower' && tile.padBonus === 'geothermal_cool') ||
+        (b.type === 'power_substation' && tile.padBonus === 'grid_trunk') ||
+        ((b.type === 'litho_bay' || b.type === 'cleanroom_hepa') &&
+          tile.padBonus === 'clean_foundation');
+
+      const adjBonus = Math.min(0.32, synergyMatches * 0.08 + (padMatch ? 0.12 : 0));
+      b.adjacencyBonus = Number(adjBonus.toFixed(2));
+
+      // Power
+      if (def.powerMW > 0) {
+        powerSupplyMW +=
+          def.powerMW *
+          scale *
+          (1 + adjBonus) *
+          region.modifiers.powerMultiplier *
+          tech.powerSupplyMultiplier *
+          eff.powerSupplyMultiplier;
+      } else if (def.powerMW < 0) {
+        const nodeFactor = b.type === 'litho_bay' ? node.powerScale : 1;
+        powerDemandMW += Math.abs(def.powerMW) * scale * nodeFactor;
+      }
+
+      // UPW Water
+      if (def.upwML > 0) {
+        upwSupplyML +=
+          def.upwML *
+          scale *
+          (1 + adjBonus) *
+          region.modifiers.upwMultiplier *
+          tech.upwEfficiencyMultiplier *
+          eff.upwSupplyMultiplier;
+      } else if (def.upwML < 0) {
+        const nodeFactor = b.type === 'litho_bay' ? node.upwScale : 1;
+        upwDemandML += Math.abs(def.upwML) * scale * nodeFactor;
+      }
+
+      // Thermal
+      if (def.thermal > 0) {
+        coolingCapacity +=
+          def.thermal *
+          scale *
+          (1 + adjBonus) *
+          region.modifiers.coolingMultiplier *
+          tech.coolingMultiplier *
+          eff.coolingMultiplier;
+      } else if (def.thermal < 0) {
+        const nodeFactor = b.type === 'litho_bay' ? node.thermalScale : 1;
+        const coolNeighbors = nbs.filter((n) => n.type === 'cooling_tower').length;
+        const localCoolRelief = Math.max(0.7, 1 - coolNeighbors * 0.12);
+        thermalLoad += Math.abs(def.thermal) * scale * nodeFactor * localCoolRelief;
+      }
+
+      // Cleanroom, metrology, talent, wafers, packaging, R&D, tension relief
+      if (def.cleanroomBoost > 0) {
+        cleanroomScore += def.cleanroomBoost * scale * (1 + adjBonus * 0.5);
+      }
+      if (def.metrologyBoost > 0) {
+        metrologyCoverage += def.metrologyBoost * scale * (1 + adjBonus * 0.5);
+      }
+      if (def.talentBoost > 0) {
+        talentSkill += def.talentBoost * scale * (1 + adjBonus * 0.4);
+      }
+      if (def.waferOutput > 0) {
+        lithoCount++;
+        waferStarts += def.waferOutput * scale * (1 + adjBonus * 0.65);
+        adjacencyYieldSum += adjBonus;
+      }
+      if (def.packagingOutput > 0) {
+        packagingCapacity += def.packagingOutput * scale * (1 + adjBonus * 0.65) * tech.packagingMultiplier;
+      }
+      if (def.rdOutput > 0) {
+        rdPerQuarter += def.rdOutput * scale * (1 + adjBonus * 0.5);
+      }
+      if (def.tensionRelief > 0) {
+        tensionRelief += def.tensionRelief * scale * (1 + adjBonus * 0.4);
+      }
+
+      upkeepM += def.upkeepM * (1 + (b.level - 1) * 0.52) * region.modifiers.upkeepMultiplier * diff.upkeepMultiplier;
+    }
+  }
+
+  talentSkill = clamp(talentSkill, 15, 100);
+  cleanroomScore = clamp(cleanroomScore, 0, 120);
+
+  // R&D scales with region, talent, tech, difficulty, and active effects
+  const talentRdScale = 0.8 + (talentSkill / 100) * 0.45;
+  rdPerQuarter = Math.max(
+    2,
+    Math.round(rdPerQuarter * talentRdScale * region.modifiers.rdMultiplier * tech.rdMultiplier * eff.rdMultiplier * diff.rdMultiplier),
+  );
+
+  const powerAdequacyRatio = powerDemandMW > 0 ? powerSupplyMW / powerDemandMW : 1.5;
+  const upwAdequacyRatio = upwDemandML > 0 ? upwSupplyML / upwDemandML : 1.5;
+  const thermalMarginRatio = thermalLoad > 0 ? coolingCapacity / thermalLoad : 1.5;
+
+  const avgLithoAdjacency = lithoCount > 0 ? Math.min(0.24, (adjacencyYieldSum / lithoCount) * 0.7) : 0;
+
+  const challengeSpec = CHALLENGE_MODES[state.challengeMode];
+  const ironmanDefectMult = challengeSpec.restrictedRareEarths ? 1.12 : 1.0;
+
+  const yieldBreakdown = computeYieldBreakdown({
+    node: state.activeNode,
+    cleanroomScore,
+    thermalMarginRatio,
+    upwAdequacyRatio,
+    powerAdequacyRatio,
+    metrologyCoverage,
+    talentSkill,
+    quartersOnNode: state.nodeQuartersOnCurrent,
+    maturityRateMultiplier: 1 + tech.maturityRateBonus,
+    regionDefectMultiplier: region.modifiers.defectDensityMultiplier * diff.defectMultiplier * ironmanDefectMult,
+    techDefectMultiplier: tech.defectMultiplier,
+    eventDefectMultiplier: eff.defectMultiplier,
+    adjacencyYieldBonus: avgLithoAdjacency,
+  });
+
+  // Production & packaging coupling
+  const goodWafers = waferStarts * (yieldBreakdown.yieldPct / 100);
+  const packagingDemand = goodWafers * node.packagingDemandScale;
+  const packagingRatio = packagingDemand > 0 ? Math.min(1, packagingCapacity / packagingDemand) : 1;
+  const shippedUnits = goodWafers * packagingRatio;
+
+  // Geopolitical tariff drag from elevated tension + permanent Ironman tariff pressure
+  const ironmanTariffMult = 1 - (challengeSpec.permanentTariffPenalty ?? 0);
+  const tensionDrag =
+    (state.tension > 45 ? Math.max(0.55, 1 - ((state.tension - 45) / 55) * 0.42) : 1.0) *
+    ironmanTariffMult;
+
+  // Revenue calculation
+  const waferRevenueM =
+    shippedUnits *
+    node.revenuePerUnitM *
+    1.52 *
+    tensionDrag *
+    region.modifiers.marketAccessBonus *
+    diff.revenueMultiplier *
+    eff.revenueMultiplier;
+
+  const revenueM = Math.max(0, waferRevenueM + Math.max(0, eff.cashPerQuarterM));
+  const netCashM = revenueM - upkeepM + Math.min(0, eff.cashPerQuarterM);
+
+  // Market share equilibrium dynamics
+  const targetMarketShare = clamp(
+    (shippedUnits * 0.92 * node.marketDemandWeight * region.modifiers.marketAccessBonus +
+      tech.marketShareCapBonus) *
+      (yieldBreakdown.yieldPct >= 65 ? 1.0 : 0.72) *
+      tensionDrag,
+    2,
+    88,
+  );
+  const marketShareDelta = (targetMarketShare - state.marketShare) * 0.17;
+
+  // Tension growth: higher market share & leading-edge nodes attract geopolitical heat
+  const prominenceHeat =
+    (state.marketShare > 18 ? (state.marketShare - 18) * 0.05 : 0) +
+    (node.order >= 3 ? 0.65 : 0.15);
+  const tensionDelta =
+    (region.modifiers.tensionGrowthPerQuarter + prominenceHeat) * diff.tensionGrowthMultiplier +
+    tech.tensionPerQuarterDelta +
+    eff.tensionPerQuarter -
+    tensionRelief;
+
+  // Assign per-tile health status for 3D visual halos & sparks
+  for (let y = 0; y < GRID_ROWS; y++) {
+    const row = updatedGrid[y];
+    if (!row) continue;
+    for (let x = 0; x < GRID_COLS; x++) {
+      const b = row[x]?.building;
+      if (!b) continue;
+      if (powerAdequacyRatio < 0.95 && b.type !== 'power_substation') {
+        b.health = 'critical';
+      } else if (
+        upwAdequacyRatio < 0.92 &&
+        (b.type === 'litho_bay' || b.type === 'cooling_tower' || b.type === 'packaging_fab')
+      ) {
+        b.health = 'critical';
+      } else if (
+        thermalMarginRatio < 0.95 &&
+        (b.type === 'litho_bay' || b.type === 'power_substation' || b.type === 'packaging_fab')
+      ) {
+        b.health = thermalMarginRatio < 0.8 ? 'critical' : 'strained';
+      } else if (
+        b.type === 'packaging_fab' &&
+        packagingDemand > packagingCapacity * 1.1
+      ) {
+        b.health = 'strained';
+      } else if (b.type === 'litho_bay' && cleanroomScore < node.targetCleanroom - 8) {
+        b.health = 'strained';
+      } else {
+        b.health = 'optimal';
+      }
+    }
+  }
+
+  return {
+    resources: {
+      powerSupplyMW: Number(powerSupplyMW.toFixed(1)),
+      powerDemandMW: Number(powerDemandMW.toFixed(1)),
+      upwSupplyML: Number(upwSupplyML.toFixed(1)),
+      upwDemandML: Number(upwDemandML.toFixed(1)),
+      coolingCapacity: Number(coolingCapacity.toFixed(1)),
+      thermalLoad: Number(thermalLoad.toFixed(1)),
+      packagingCapacity: Number(packagingCapacity.toFixed(1)),
+      packagingDemand: Number(packagingDemand.toFixed(1)),
+      cleanroomScore: Number(cleanroomScore.toFixed(1)),
+      metrologyCoverage: Number(metrologyCoverage.toFixed(2)),
+      talentSkill: Number(talentSkill.toFixed(1)),
+      waferStarts: Number(waferStarts.toFixed(1)),
+      goodWafers: Number(goodWafers.toFixed(1)),
+      shippedUnits: Number(shippedUnits.toFixed(1)),
+      rdPerQuarter,
+      revenueM: Number(revenueM.toFixed(1)),
+      upkeepM: Number(upkeepM.toFixed(1)),
+      netCashM: Number(netCashM.toFixed(1)),
+      tensionDelta: Number(tensionDelta.toFixed(2)),
+      marketShareDelta: Number(marketShareDelta.toFixed(2)),
+    },
+    yieldBreakdown,
+    updatedGrid,
+  };
+}
+
+function buildStarterGrid(regionId: RegionId): { grid: GridTile[][]; nextSeq: number } {
+  const grid: GridTile[][] = [];
+  for (let y = 0; y < GRID_ROWS; y++) {
+    const row: GridTile[] = [];
+    for (let x = 0; x < GRID_COLS; x++) {
+      row.push({ x, y, padBonus: 'none', building: null });
+    }
+    grid.push(row);
+  }
+
+  // Helpful, visible site pad bonuses tailored to spatial strategy
+  const setPad = (x: number, y: number, bonus: GridTile['padBonus']) => {
+    const t = grid[y]?.[x];
+    if (t) t.padBonus = bonus;
+  };
+  setPad(4, 2, 'clean_foundation');
+  setPad(5, 2, 'geothermal_cool');
+  setPad(1, 4, 'aquifer');
+  setPad(6, 3, 'grid_trunk');
+  if (regionId === 'northern-hydro') {
+    setPad(5, 3, 'aquifer');
+    setPad(5, 1, 'geothermal_cool');
+  } else if (regionId === 'desert-subsidy') {
+    setPad(2, 1, 'grid_trunk');
+    setPad(6, 1, 'grid_trunk');
+  } else if (regionId === 'pacific-island') {
+    setPad(3, 1, 'clean_foundation');
+  } else {
+    setPad(4, 1, 'clean_foundation');
+    setPad(6, 4, 'aquifer');
+  }
+
+  let seq = 1;
+  const place = (x: number, y: number, type: BuildingType) => {
+    const t = grid[y]?.[x];
+    if (!t) return;
+    t.building = {
+      id: `b_${seq++}`,
+      type,
+      level: 1,
+      x,
+      y,
+      builtQuarter: 1,
+      health: 'optimal',
+      adjacencyBonus: 0,
+    };
+  };
+
+  // Lively, immediately readable starter fab cluster in center-left of 8x6 campus
+  place(2, 2, 'litho_bay');
+  place(3, 2, 'packaging_fab');
+  place(2, 3, 'upw_plant');
+  place(3, 3, 'cooling_tower');
+  place(1, 2, 'power_substation');
+  place(4, 3, 'rd_lab');
+
+  return { grid, nextSeq: seq };
+}
+
+export interface CreateGameOptions {
+  regionId: RegionId;
+  difficulty?: DifficultyId;
+  seed?: number | string;
+  seedCode?: string;
+  endlessMode?: boolean;
+  challengeMode?: ChallengeModeId;
+  dailyDate?: Date;
+  persistentFabipedia?: readonly string[];
+  persistentAchievements?: readonly string[];
+}
+
+export function createInitialState(options: CreateGameOptions): GameState {
+  const challengeMode: ChallengeModeId = options.challengeMode ?? 'standard_campaign';
+  const challengeSpec = CHALLENGE_MODES[challengeMode];
+
+  let resolvedRegionId: RegionId = options.regionId;
+  let resolvedDifficulty: DifficultyId = options.difficulty ?? 'standard';
+  let seedCode = formatShareableSeed(options.seedCode ?? options.seed ?? 2026);
+  let dailyDateKey: string | undefined;
+
+  if (challengeMode === 'daily_challenge') {
+    const daily = getDailyChallengeSpec(options.dailyDate);
+    resolvedRegionId = daily.regionId;
+    resolvedDifficulty = daily.difficulty;
+    seedCode = daily.seedCode;
+    dailyDateKey = daily.dateKey;
+  }
+
+  const region = REGIONS[resolvedRegionId];
+  const diffCfg = DIFFICULTIES[resolvedDifficulty];
+  const seed = normalizeSeed(options.seedCode ?? options.seed ?? seedCode);
+  const { grid, nextSeq } = buildStarterGrid(resolvedRegionId);
+
+  const startingCashM = Math.round(region.startingCashM * diffCfg.startingCashMultiplier);
+  const startingTension = challengeSpec.startingTensionOverride ?? region.startingTension;
+
+  const starterFabipedia = Array.from(
+    new Set([
+      ...(options.persistentFabipedia ?? []),
+      region.fabipediaId,
+      'tech_murphy_yield',
+      'bldg_litho_bay',
+      'bldg_packaging_fab',
+      'bldg_upw_plant',
+      'bldg_cooling_tower',
+      'bldg_power_substation',
+      'bldg_rd_lab',
+    ]),
+  );
+
+  const baseState: GameState = {
+    seed,
+    seedCode,
+    rngState: seed,
+    regionId: resolvedRegionId,
+    difficulty: resolvedDifficulty,
+    challengeMode,
+    dailyDateKey,
+    endlessMode: Boolean(options.endlessMode),
+    quarter: 1,
+    status: 'playing',
+
+    cashM: startingCashM,
+    lowestCashM: startingCashM,
+    rdPoints: region.startingRd,
+    tension: startingTension,
+    marketShare: region.startingMarketShare,
+
+    activeNode: '28nm',
+    unlockedNodes: ['28nm'],
+    nodeQuartersOnCurrent: 2,
+    unlockedTechs: [],
+
+    grid,
+    nextBuildingSeq: nextSeq,
+
+    activeEffects: [],
+    pendingEvent: null,
+    eventHistory: [],
+    quartersSinceLastEvent: 0,
+
+    resources: {
+      powerSupplyMW: 0,
+      powerDemandMW: 0,
+      upwSupplyML: 0,
+      upwDemandML: 0,
+      coolingCapacity: 0,
+      thermalLoad: 0,
+      packagingCapacity: 0,
+      packagingDemand: 0,
+      cleanroomScore: 0,
+      metrologyCoverage: 0,
+      talentSkill: region.startingTalent,
+      waferStarts: 0,
+      goodWafers: 0,
+      shippedUnits: 0,
+      rdPerQuarter: 0,
+      revenueM: 0,
+      upkeepM: 0,
+      netCashM: 0,
+      tensionDelta: 0,
+      marketShareDelta: 0,
+    },
+    yieldBreakdown: {
+      yieldPct: 75,
+      effectiveDefectDensity: 0.2,
+      dieAreaCm2: 0.85,
+      baseDefectDensity: 0.22,
+      maturityBonus: 0,
+      factors: [],
+    },
+    history: [],
+    lastSummary: {
+      quarter: 1,
+      revenueM: 0,
+      upkeepM: 0,
+      netCashM: 0,
+      yieldPct: 75,
+      marketShare: region.startingMarketShare,
+      tension: startingTension,
+      rdEarned: 0,
+      headline:
+        challengeMode === 'ironman_embargo'
+          ? `Ironman Embargo active in ${region.name}! Tension starts at 65.`
+          : challengeMode === 'daily_challenge'
+            ? `Daily Fab Challenge (${seedCode}) live in ${region.name}!`
+            : `Campus commissioned in ${region.name}. Ready for first wafer run!`,
+      newlyUnlockedFabipedia: [],
+    },
+    visualCues: [],
+
+    unlockedFabipedia: starterFabipedia,
+    recentFabipediaUnlocks: [],
+    unlockedAchievements: Array.from(new Set(options.persistentAchievements ?? [])),
+    recentAchievements: [],
+
+    totalRevenueM: 0,
+    peakYieldPct: 0,
+    peakMarketShare: region.startingMarketShare,
+    buildingsConstructed: 0,
+  };
+
+  const evaluated = evaluateCampus(baseState);
+  baseState.grid = evaluated.updatedGrid;
+  baseState.resources = evaluated.resources;
+  baseState.yieldBreakdown = evaluated.yieldBreakdown;
+  baseState.peakYieldPct = evaluated.yieldBreakdown.yieldPct;
+  baseState.history = [
+    {
+      quarter: 1,
+      cashM: baseState.cashM,
+      yieldPct: evaluated.yieldBreakdown.yieldPct,
+      tension: baseState.tension,
+      marketShare: baseState.marketShare,
+      rdPoints: baseState.rdPoints,
+      activeNode: baseState.activeNode,
+    },
+  ];
+
+  return baseState;
+}
+
+export function placeBuilding(
+  state: GameState,
+  x: number,
+  y: number,
+  type: BuildingType,
+): { state: GameState; ok: boolean; error?: string } {
+  if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  if (x < 0 || x >= GRID_COLS || y < 0 || y >= GRID_ROWS) {
+    return { state, ok: false, error: 'Tile out of bounds.' };
+  }
+  const tile = state.grid[y]?.[x];
+  if (!tile || tile.building) {
+    return { state, ok: false, error: 'Tile is already occupied.' };
+  }
+
+  const cost = getEffectiveBuildCostM(state, type);
+  if (state.cashM < cost) {
+    return { state, ok: false, error: `Need $${cost}M (have $${Math.round(state.cashM)}M).` };
+  }
+
+  const def = BUILDINGS[type];
+  const nextGrid = state.grid.map((row, ry) =>
+    row.map((t, rx) =>
+      rx === x && ry === y
+        ? {
+            ...t,
+            building: {
+              id: `b_${state.nextBuildingSeq}`,
+              type,
+              level: 1 as const,
+              x,
+              y,
+              builtQuarter: state.quarter,
+              health: 'optimal' as const,
+              adjacencyBonus: 0,
+            },
+          }
+        : t,
+    ),
+  );
+
+  const fabUnlock = addUnique(state.unlockedFabipedia, [def.fabipediaId]);
+
+  const draft: GameState = {
+    ...state,
+    cashM: Number((state.cashM - cost).toFixed(1)),
+    grid: nextGrid,
+    nextBuildingSeq: state.nextBuildingSeq + 1,
+    buildingsConstructed: state.buildingsConstructed + 1,
+    unlockedFabipedia: fabUnlock.next,
+    recentFabipediaUnlocks: fabUnlock.added,
+    visualCues: [
+      {
+        id: `cue_build_${state.quarter}_${x}_${y}_${state.nextBuildingSeq}`,
+        x,
+        y,
+        text: `${def.nickname} (-$${cost}M)`,
+        tone: 'info',
+        quarter: state.quarter,
+      },
+    ],
+  };
+
+  const evaluated = evaluateCampus(draft);
+  const nextState: GameState = {
+    ...draft,
+    lowestCashM: Math.min(state.lowestCashM, draft.cashM),
+    grid: evaluated.updatedGrid,
+    resources: evaluated.resources,
+    yieldBreakdown: evaluated.yieldBreakdown,
+  };
+  const newAch = evaluateAchievements(nextState, nextState.unlockedAchievements);
+  return {
+    ok: true,
+    state: {
+      ...nextState,
+      unlockedAchievements: [...nextState.unlockedAchievements, ...newAch],
+      recentAchievements: newAch,
+    },
+  };
+}
+
+export function upgradeBuilding(
+  state: GameState,
+  x: number,
+  y: number,
+): { state: GameState; ok: boolean; error?: string } {
+  if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  const tile = state.grid[y]?.[x];
+  if (!tile || !tile.building) return { state, ok: false, error: 'No building on tile.' };
+  if (tile.building.level >= 3) return { state, ok: false, error: 'Already at max Tier 3.' };
+
+  const cost = getEffectiveUpgradeCostM(state, tile.building);
+  if (state.cashM < cost) {
+    return { state, ok: false, error: `Need $${cost}M to upgrade.` };
+  }
+
+  const nextLevel = (tile.building.level + 1) as 2 | 3;
+  const nextGrid = state.grid.map((row, ry) =>
+    row.map((t, rx) =>
+      rx === x && ry === y && t.building
+        ? { ...t, building: { ...t.building, level: nextLevel } }
+        : t,
+    ),
+  );
+
+  const draft: GameState = {
+    ...state,
+    cashM: Number((state.cashM - cost).toFixed(1)),
+    grid: nextGrid,
+    visualCues: [
+      {
+        id: `cue_upg_${state.quarter}_${x}_${y}_${nextLevel}`,
+        x,
+        y,
+        text: `Tier ${nextLevel} Upgrade!`,
+        tone: 'positive',
+        quarter: state.quarter,
+      },
+    ],
+  };
+
+  const evaluated = evaluateCampus(draft);
+  const upgraded: GameState = {
+    ...draft,
+    lowestCashM: Math.min(state.lowestCashM, draft.cashM),
+    grid: evaluated.updatedGrid,
+    resources: evaluated.resources,
+    yieldBreakdown: evaluated.yieldBreakdown,
+  };
+  const newAch = evaluateAchievements(upgraded, upgraded.unlockedAchievements);
+  return {
+    ok: true,
+    state: {
+      ...upgraded,
+      unlockedAchievements: [...upgraded.unlockedAchievements, ...newAch],
+      recentAchievements: newAch,
+    },
+  };
+}
+
+export function demolishBuilding(
+  state: GameState,
+  x: number,
+  y: number,
+): { state: GameState; ok: boolean; error?: string } {
+  if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  const tile = state.grid[y]?.[x];
+  if (!tile || !tile.building) return { state, ok: false, error: 'No building to demolish.' };
+
+  const refund = Math.round(getEffectiveBuildCostM(state, tile.building.type) * 0.5 * tile.building.level);
+  const nextGrid = state.grid.map((row, ry) =>
+    row.map((t, rx) => (rx === x && ry === y ? { ...t, building: null } : t)),
+  );
+
+  const draft: GameState = {
+    ...state,
+    cashM: Number((state.cashM + refund).toFixed(1)),
+    grid: nextGrid,
+    visualCues: [
+      {
+        id: `cue_dem_${state.quarter}_${x}_${y}`,
+        x,
+        y,
+        text: `+$${refund}M Salvage`,
+        tone: 'warning',
+        quarter: state.quarter,
+      },
+    ],
+  };
+
+  const evaluated = evaluateCampus(draft);
+  return {
+    ok: true,
+    state: {
+      ...draft,
+      grid: evaluated.updatedGrid,
+      resources: evaluated.resources,
+      yieldBreakdown: evaluated.yieldBreakdown,
+    },
+  };
+}
+
+export function selectActiveNode(
+  state: GameState,
+  node: NodeTier,
+): { state: GameState; ok: boolean; error?: string } {
+  if (!state.unlockedNodes.includes(node)) {
+    return { state, ok: false, error: `${node} is not unlocked yet.` };
+  }
+  if (state.activeNode === node) return { state, ok: true };
+
+  const draft: GameState = {
+    ...state,
+    activeNode: node,
+    nodeQuartersOnCurrent: 0,
+  };
+  const evaluated = evaluateCampus(draft);
+  return {
+    ok: true,
+    state: {
+      ...draft,
+      grid: evaluated.updatedGrid,
+      resources: evaluated.resources,
+      yieldBreakdown: evaluated.yieldBreakdown,
+    },
+  };
+}
+
+export function researchTech(
+  state: GameState,
+  techId: string,
+): { state: GameState; ok: boolean; error?: string } {
+  if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  const check = canResearchTech(techId, state.unlockedTechs, state.rdPoints);
+  if (!check.ok) return { state, ok: false, error: check.reason };
+
+  const tech = TECH_BY_ID[techId];
+  if (!tech) return { state, ok: false, error: 'Tech not found.' };
+
+  const unlockedNodes =
+    tech.unlocksNode && !state.unlockedNodes.includes(tech.unlocksNode)
+      ? [...state.unlockedNodes, tech.unlocksNode].sort(
+          (a, b) => NODE_ORDER.indexOf(a) - NODE_ORDER.indexOf(b),
+        )
+      : state.unlockedNodes;
+
+  // Auto-switch to newly unlocked node if it's more advanced
+  const nextActiveNode = tech.unlocksNode ?? state.activeNode;
+  const switchedNode = nextActiveNode !== state.activeNode;
+
+  const fabUnlock = addUnique(state.unlockedFabipedia, [tech.fabipediaId]);
+
+  const draft: GameState = {
+    ...state,
+    rdPoints: Number((state.rdPoints - tech.costRd).toFixed(1)),
+    cashM: Number((state.cashM + (tech.effects.instantCashM ?? 0)).toFixed(1)),
+    tension: clamp(state.tension + (tech.effects.instantTensionDelta ?? 0), 0, 100),
+    unlockedTechs: [...state.unlockedTechs, techId],
+    unlockedNodes,
+    activeNode: nextActiveNode,
+    nodeQuartersOnCurrent: switchedNode ? 0 : state.nodeQuartersOnCurrent,
+    unlockedFabipedia: fabUnlock.next,
+    recentFabipediaUnlocks: fabUnlock.added,
+  };
+
+  const evaluated = evaluateCampus(draft);
+  const researched: GameState = {
+    ...draft,
+    grid: evaluated.updatedGrid,
+    resources: evaluated.resources,
+    yieldBreakdown: evaluated.yieldBreakdown,
+  };
+  const newAch = evaluateAchievements(researched, researched.unlockedAchievements);
+  return {
+    ok: true,
+    state: {
+      ...researched,
+      unlockedAchievements: [...researched.unlockedAchievements, ...newAch],
+      recentAchievements: newAch,
+    },
+  };
+}
+
+export function resolveEvent(
+  state: GameState,
+  choiceIndex: 0 | 1,
+): { state: GameState; ok: boolean; error?: string } {
+  if (!state.pendingEvent) return { state, ok: false, error: 'No pending event.' };
+  const event = EVENT_BY_ID[state.pendingEvent.eventId];
+  if (!event) return { state, ok: false, error: 'Event definition missing.' };
+
+  const choice = event.choices[choiceIndex];
+  const techAgg = getTechAggregate(state.unlockedTechs);
+
+  // Dual-source tech softens supply-event negative cash/defect costs
+  const isSupplyMitigated =
+    (event.category === 'supply' || event.id === 'rare_earth_embargo') &&
+    techAgg.supplyEventMitigation > 0;
+  const costMitigation = isSupplyMitigated ? 1 - techAgg.supplyEventMitigation : 1;
+
+  const rawCash = choice.immediate.cashM ?? 0;
+  const adjCash = rawCash < 0 ? Math.round(rawCash * costMitigation) : rawCash;
+
+  const nextEffects = [...state.activeEffects];
+  if (choice.ongoing) {
+    const mods = { ...choice.ongoing.modifiers };
+    if (isSupplyMitigated && mods.defectMultiplier && mods.defectMultiplier > 1) {
+      mods.defectMultiplier = 1 + (mods.defectMultiplier - 1) * costMitigation;
+    }
+    nextEffects.push({
+      id: `eff_${event.id}_${state.quarter}_${choice.id}`,
+      sourceEventId: event.id,
+      label: choice.ongoing.label,
+      remainingQuarters: choice.ongoing.durationQuarters,
+      delayQuarters: choice.ongoing.delayQuarters ?? 0,
+      modifiers: mods,
+    });
+  }
+
+  const fabUnlock = addUnique(state.unlockedFabipedia, [event.fabipediaId]);
+
+  const draft: GameState = {
+    ...state,
+    cashM: Number((state.cashM + adjCash).toFixed(1)),
+    rdPoints: Number((state.rdPoints + (choice.immediate.rd ?? 0)).toFixed(1)),
+    tension: clamp(state.tension + (choice.immediate.tension ?? 0), 0, 100),
+    marketShare: clamp(state.marketShare + (choice.immediate.marketShare ?? 0), 1, 95),
+    activeEffects: nextEffects,
+    pendingEvent: null,
+    unlockedFabipedia: fabUnlock.next,
+    recentFabipediaUnlocks: fabUnlock.added,
+    visualCues: [
+      {
+        id: `cue_ev_${event.id}_${state.quarter}`,
+        x: 3,
+        y: 2,
+        text: isSupplyMitigated && rawCash < 0 ? `Shielded! (${adjCash}M)` : choice.label.slice(0, 22),
+        tone: adjCash >= 0 && (choice.immediate.tension ?? 0) <= 0 ? 'positive' : 'info',
+        quarter: state.quarter,
+      },
+    ],
+  };
+
+  const evaluated = evaluateCampus(draft);
+  const nextStatus = checkVictoryOrDefeat({
+    ...draft,
+    grid: evaluated.updatedGrid,
+    resources: evaluated.resources,
+    yieldBreakdown: evaluated.yieldBreakdown,
+  });
+
+  return {
+    ok: true,
+    state: {
+      ...draft,
+      grid: evaluated.updatedGrid,
+      resources: evaluated.resources,
+      yieldBreakdown: evaluated.yieldBreakdown,
+      status: nextStatus,
+    },
+  };
+}
+
+function checkVictoryOrDefeat(state: GameState): GameState['status'] {
+  if (state.status !== 'playing') return state.status;
+  const diff = DIFFICULTIES[state.difficulty];
+
+  // Check instant embargo defeat
+  if (state.tension >= 100) return 'lost_embargo';
+
+  // Check bankruptcy
+  if (state.cashM < diff.bankruptcyFloorM) return 'lost_bankrupt';
+
+  // Check Victory (2nm or 1.4nm at >=75% yield & >=35% share)
+  const isVictoryNode = (VICTORY_TARGET.requiredNodes as readonly string[]).includes(
+    state.activeNode,
+  );
+  if (
+    !state.endlessMode &&
+    isVictoryNode &&
+    state.yieldBreakdown.yieldPct >= VICTORY_TARGET.minYieldPct &&
+    state.marketShare >= VICTORY_TARGET.minMarketShare
+  ) {
+    return 'won';
+  }
+
+  // Check 40-quarter campaign end
+  if (!state.endlessMode && state.quarter > CAMPAIGN_QUARTERS) {
+    return 'lost_timeout';
+  }
+
+  return 'playing';
+}
+
+function maybeDrawEvent(state: GameState): { eventId: string | null; nextRngState: number } {
+  const diff = DIFFICULTIES[state.difficulty];
+  if (state.quarter < 2) return { eventId: null, nextRngState: state.rngState };
+  if (state.quartersSinceLastEvent < diff.eventFrequencyQuarters - 1) {
+    return { eventId: null, nextRngState: state.rngState };
+  }
+
+  const rollStep = nextRngStep(state.rngState);
+  let rng = rollStep.nextState;
+  const triggerProb =
+    state.quartersSinceLastEvent >= diff.eventFrequencyQuarters + 1 ? 0.85 : 0.48;
+  if (rollStep.value > triggerProb) {
+    return { eventId: null, nextRngState: rng };
+  }
+
+  const recentSet = new Set(state.eventHistory.slice(-4));
+  const candidates = GAME_EVENTS.filter(
+    (e) => e.minQuarter <= state.quarter && !recentSet.has(e.id),
+  );
+  if (candidates.length === 0) return { eventId: null, nextRngState: rng };
+
+  const totalWeight = candidates.reduce(
+    (sum, e) => sum + Math.max(0.1, e.regionWeights[state.regionId] ?? 1),
+    0,
+  );
+  const pickStep = nextRngStep(rng);
+  rng = pickStep.nextState;
+  let cursor = pickStep.value * totalWeight;
+  let chosen = candidates[0]!;
+  for (const e of candidates) {
+    cursor -= Math.max(0.1, e.regionWeights[state.regionId] ?? 1);
+    if (cursor <= 0) {
+      chosen = e;
+      break;
+    }
+  }
+
+  return { eventId: chosen.id, nextRngState: rng };
+}
+
+export function advanceQuarter(state: GameState): GameState {
+  if (state.status !== 'playing') return state;
+  if (state.pendingEvent) return state; // Must resolve event first
+
+  // 1. Evaluate current quarter output
+  const evalNow = evaluateCampus(state);
+  const res = evalNow.resources;
+  const yld = evalNow.yieldBreakdown;
+
+  // 2. Apply quarter cashflow, R&D, share, tension
+  const nextCashM = Number((state.cashM + res.netCashM).toFixed(1));
+  const nextRd = Number((state.rdPoints + res.rdPerQuarter).toFixed(1));
+  const nextTension = Number(clamp(state.tension + res.tensionDelta, 0, 100).toFixed(1));
+  const nextShare = Number(clamp(state.marketShare + res.marketShareDelta, 1, 95).toFixed(1));
+  const nextQuarter = state.quarter + 1;
+
+  // 3. Tick active & delayed effects
+  const nextEffects: ActiveEffect[] = [];
+  for (const eff of state.activeEffects) {
+    if (eff.delayQuarters > 0) {
+      nextEffects.push({ ...eff, delayQuarters: eff.delayQuarters - 1 });
+    } else if (eff.remainingQuarters > 1) {
+      nextEffects.push({ ...eff, remainingQuarters: eff.remainingQuarters - 1 });
+    }
+  }
+
+  // 4. Generate rich visual feedback cues over campus tiles
+  const cues: VisualCue[] = [];
+  let lithoPos: { x: number; y: number } | null = null;
+  let hotPos: { x: number; y: number } | null = null;
+  for (let y = 0; y < GRID_ROWS; y++) {
+    for (let x = 0; x < GRID_COLS; x++) {
+      const b = evalNow.updatedGrid[y]?.[x]?.building;
+      if (!b) continue;
+      if (b.type === 'litho_bay' && !lithoPos) lithoPos = { x, y };
+      if (b.health === 'critical' && !hotPos) hotPos = { x, y };
+    }
+  }
+  if (lithoPos) {
+    cues.push({
+      id: `cue_net_${nextQuarter}`,
+      x: lithoPos.x,
+      y: lithoPos.y,
+      text: res.netCashM >= 0 ? `+$${Math.round(res.netCashM)}M` : `-$${Math.abs(Math.round(res.netCashM))}M`,
+      tone: res.netCashM >= 0 ? 'positive' : 'danger',
+      quarter: nextQuarter,
+    });
+    if (yld.yieldPct >= 78) {
+      cues.push({
+        id: `cue_clean_${nextQuarter}`,
+        x: Math.min(GRID_COLS - 1, lithoPos.x + 1),
+        y: lithoPos.y,
+        text: `Clean Batch! ${Math.round(yld.yieldPct)}%`,
+        tone: 'positive',
+        quarter: nextQuarter,
+      });
+    }
+  }
+  if (hotPos) {
+    const label =
+      res.coolingCapacity < res.thermalLoad
+        ? 'Too Hot!'
+        : res.upwSupplyML < res.upwDemandML
+          ? 'Low Water!'
+          : 'Power Sag!';
+    cues.push({
+      id: `cue_warn_${nextQuarter}`,
+      x: hotPos.x,
+      y: hotPos.y,
+      text: label,
+      tone: 'danger',
+      quarter: nextQuarter,
+    });
+  }
+
+  // 5. Roll deterministic event check
+  const draftBeforeEvent: GameState = {
+    ...state,
+    quarter: nextQuarter,
+    cashM: nextCashM,
+    rdPoints: nextRd,
+    tension: nextTension,
+    marketShare: nextShare,
+    nodeQuartersOnCurrent: state.nodeQuartersOnCurrent + 1,
+    activeEffects: nextEffects,
+    grid: evalNow.updatedGrid,
+    totalRevenueM: Number((state.totalRevenueM + res.revenueM).toFixed(1)),
+    peakYieldPct: Math.max(state.peakYieldPct, yld.yieldPct),
+    peakMarketShare: Math.max(state.peakMarketShare, nextShare),
+  };
+
+  const evDraw = maybeDrawEvent(draftBeforeEvent);
+  const triggeredEventId = evDraw.eventId;
+  const triggeredEvent = triggeredEventId ? EVENT_BY_ID[triggeredEventId] : undefined;
+
+  const unlockCandidates: string[] = [];
+  if (triggeredEvent) unlockCandidates.push(triggeredEvent.fabipediaId);
+  if (nextShare >= 20) unlockCandidates.push('region_foundry_econ');
+  if (res.coolingCapacity < res.thermalLoad) unlockCandidates.push('tech_thermal_drift');
+  if (res.cleanroomScore >= 60) unlockCandidates.push('tech_cleanroom_iso');
+
+  const fabUnlock = addUnique(state.unlockedFabipedia, unlockCandidates);
+
+  // 6. Re-evaluate next quarter's live projection after effect expiry & node maturity
+  const postDraft: GameState = {
+    ...draftBeforeEvent,
+    rngState: evDraw.nextRngState,
+    pendingEvent: triggeredEventId
+      ? { eventId: triggeredEventId, quarter: nextQuarter }
+      : null,
+    eventHistory: triggeredEventId
+      ? [...state.eventHistory, triggeredEventId]
+      : state.eventHistory,
+    quartersSinceLastEvent: triggeredEventId ? 0 : state.quartersSinceLastEvent + 1,
+    unlockedFabipedia: fabUnlock.next,
+    recentFabipediaUnlocks: fabUnlock.added,
+    visualCues: cues,
+  };
+
+  const evalNext = evaluateCampus(postDraft);
+  const nextStatus = checkVictoryOrDefeat({
+    ...postDraft,
+    grid: evalNext.updatedGrid,
+    resources: evalNext.resources,
+    yieldBreakdown: evalNext.yieldBreakdown,
+  });
+
+  // Don't pop a new event if the campaign just ended
+  const finalPendingEvent = nextStatus === 'playing' ? postDraft.pendingEvent : null;
+
+  const headline =
+    nextStatus === 'won'
+      ? `Victory! Reached ${postDraft.activeNode} at ${evalNext.yieldBreakdown.yieldPct.toFixed(1)}% yield & ${nextShare.toFixed(1)}% share!`
+      : nextStatus === 'lost_embargo'
+        ? 'Total Geopolitical Embargo — Tension hit 100.'
+        : nextStatus === 'lost_bankrupt'
+          ? 'Campus Insolvency — Cash reserves exhausted.'
+          : nextStatus === 'lost_timeout'
+            ? '40-Quarter Campaign Completed.'
+            : triggeredEvent
+              ? `Alert: ${triggeredEvent.title}`
+              : `Q${state.quarter} shipped ${res.shippedUnits.toFixed(1)}k units at ${yld.yieldPct.toFixed(0)}% yield (${res.netCashM >= 0 ? '+' : ''}$${res.netCashM.toFixed(0)}M).`;
+
+  const nextHistory = [
+    ...state.history,
+    {
+      quarter: nextQuarter,
+      cashM: nextCashM,
+      yieldPct: evalNext.yieldBreakdown.yieldPct,
+      tension: nextTension,
+      marketShare: nextShare,
+      rdPoints: nextRd,
+      activeNode: postDraft.activeNode,
+    },
+  ];
+
+  const finalState: GameState = {
+    ...postDraft,
+    lowestCashM: Math.min(state.lowestCashM, nextCashM),
+    status: nextStatus,
+    pendingEvent: finalPendingEvent,
+    grid: evalNext.updatedGrid,
+    resources: evalNext.resources,
+    yieldBreakdown: evalNext.yieldBreakdown,
+    history: nextHistory,
+    lastSummary: {
+      quarter: state.quarter,
+      revenueM: res.revenueM,
+      upkeepM: res.upkeepM,
+      netCashM: res.netCashM,
+      yieldPct: yld.yieldPct,
+      marketShare: nextShare,
+      tension: nextTension,
+      rdEarned: res.rdPerQuarter,
+      headline,
+      eventTriggered: triggeredEvent?.title,
+      newlyUnlockedFabipedia: fabUnlock.added,
+    },
+  };
+  const newAch = evaluateAchievements(finalState, finalState.unlockedAchievements);
+  return {
+    ...finalState,
+    unlockedAchievements: [...finalState.unlockedAchievements, ...newAch],
+    recentAchievements: newAch,
+  };
+}
+
+export function advanceMultipleQuarters(
+  state: GameState,
+  count: number,
+): { state: GameState; quartersAdvanced: number } {
+  let current = state;
+  let advanced = 0;
+  const steps = Math.max(1, Math.min(12, Math.floor(count)));
+  for (let i = 0; i < steps; i++) {
+    if (current.status !== 'playing' || current.pendingEvent) break;
+    current = advanceQuarter(current);
+    advanced++;
+    if (current.status !== 'playing' || current.pendingEvent) break;
+  }
+  return { state: current, quartersAdvanced: advanced };
+}
+
+export function enableEndlessMode(state: GameState): GameState {
+  return {
+    ...state,
+    endlessMode: true,
+    status: 'playing',
+  };
+}

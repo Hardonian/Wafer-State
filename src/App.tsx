@@ -1,0 +1,633 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Award, BookOpen, Box, Camera, Grid2x2 } from 'lucide-react';
+import { sfx } from './audio/sfx';
+import { FABIPEDIA_BY_ID } from './data/fabipedia';
+import { Campus2D } from './render/Campus2D';
+import { Campus3D, type CameraPreset } from './render/Campus3D';
+import { ACHIEVEMENT_BY_ID } from './sim/achievements';
+import { getAdvisorTip } from './sim/advisor';
+import { BUILDING_LIST } from './sim/buildings';
+import type { ChallengeModeId } from './sim/challenges';
+import {
+  advanceMultipleQuarters,
+  advanceQuarter,
+  createInitialState,
+  demolishBuilding,
+  enableEndlessMode,
+  placeBuilding,
+  researchTech,
+  resolveEvent,
+  selectActiveNode,
+  upgradeBuilding,
+} from './sim/engine';
+import {
+  type PersistentProfile,
+  deserializeSave,
+  loadProfileFromStorage,
+  loadSaveFromStorage,
+  saveToStorage,
+  serializeSave,
+} from './sim/save';
+import type { BuildingType, DifficultyId, GameState, NodeTier, RegionId } from './sim/types';
+import {
+  AwardsModal,
+  EndgameModal,
+  SaveSettingsModal,
+} from './ui/AchievementsAndSaveModals';
+import { AdvisorBar } from './ui/AdvisorBar';
+import { BuildDock } from './ui/BuildDock';
+import { EventModal } from './ui/EventModal';
+import { FabipediaDrawer } from './ui/FabipediaDrawer';
+import { SetupModal } from './ui/SetupModal';
+import { TechTreeModal } from './ui/TechTreeModal';
+import { TelemetrySidebar } from './ui/TelemetrySidebar';
+import { TileInspector } from './ui/TileInspector';
+import { TopHud } from './ui/TopHud';
+
+interface ToastBanner {
+  id: string;
+  kind: 'info' | 'achievement' | 'fabipedia' | 'warn';
+  text: string;
+}
+
+function getSafeStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function getSystemReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export const App: React.FC = () => {
+  const storage = useMemo(() => getSafeStorage(), []);
+
+  const initialBoot = useMemo(() => {
+    const saved = loadSaveFromStorage(storage);
+    const prof = saved?.profile ?? loadProfileFromStorage(storage);
+    const game =
+      saved?.state ??
+      createInitialState({
+        regionId: 'pacific-island',
+        difficulty: 'standard',
+        seedCode: 'WFR-2026-A7',
+        persistentFabipedia: prof.discoveredFabipedia,
+        persistentAchievements: prof.unlockedAchievements,
+      });
+    return { saved, prof, game };
+  }, [storage]);
+
+  const [state, setState] = useState<GameState>(initialBoot.game);
+  const [profile, setProfile] = useState<PersistentProfile>(initialBoot.prof);
+  const [showSetup, setShowSetup] = useState<boolean>(!initialBoot.saved);
+  const [selectedTool, setSelectedTool] = useState<BuildingType>('cleanroom_hepa');
+  const [selectedTile, setSelectedTile] = useState<{ x: number; y: number } | null>(null);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('iso');
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>(initialBoot.prof.preferredViewMode);
+  const [audioMuted, setAudioMuted] = useState<boolean>(initialBoot.prof.audioMuted);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(
+    initialBoot.prof.reducedMotionOverride ?? getSystemReducedMotion(),
+  );
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
+
+  const [techOpen, setTechOpen] = useState(false);
+  const [fabOpen, setFabOpen] = useState(false);
+  const [fabFocusId, setFabFocusId] = useState<string | null>(null);
+  const [awardsOpen, setAwardsOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastBanner[]>([]);
+
+  // Sync audio mute state
+  useEffect(() => {
+    sfx.setMuted(audioMuted);
+  }, [audioMuted]);
+
+  const pushToast = useCallback((kind: ToastBanner['kind'], text: string) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, kind, text }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }, []);
+
+  // Persist auto-save & celebrate newly unlocked achievements / Fabipedia entries
+  const commitState = useCallback(
+    (next: GameState) => {
+      setState(next);
+      setProfile((prevProf) => {
+        const merged = saveToStorage(storage, next, prevProf);
+        return merged;
+      });
+
+      if (next.recentAchievements.length > 0) {
+        sfx.play('achievement');
+        for (const aid of next.recentAchievements) {
+          const def = ACHIEVEMENT_BY_ID[aid];
+          if (def) pushToast('achievement', `Milestone Unlocked: ${def.title}`);
+        }
+      }
+      if (next.recentFabipediaUnlocks.length > 0) {
+        const first = FABIPEDIA_BY_ID[next.recentFabipediaUnlocks[0]!];
+        if (first) {
+          pushToast('fabipedia', `Fabipedia Discovered: ${first.title}`);
+        }
+      }
+    },
+    [pushToast, storage],
+  );
+
+  const advisorTip = useMemo(() => getAdvisorTip(state), [state]);
+
+  const openFabipedia = useCallback((entryId?: string) => {
+    sfx.play('click');
+    setFabFocusId(entryId ?? null);
+    setFabOpen(true);
+  }, []);
+
+  const handleStartNew = useCallback(
+    (opts: {
+      regionId: RegionId;
+      difficulty: DifficultyId;
+      challengeMode: ChallengeModeId;
+      seedCode: string;
+    }) => {
+      const fresh = createInitialState({
+        regionId: opts.regionId,
+        difficulty: opts.difficulty,
+        challengeMode: opts.challengeMode,
+        seedCode: opts.seedCode,
+        persistentFabipedia: profile.discoveredFabipedia,
+        persistentAchievements: profile.unlockedAchievements,
+      });
+      setSelectedTile(null);
+      setSelectedTool('cleanroom_hepa');
+      setShowSetup(false);
+      setSaveOpen(false);
+      commitState(fresh);
+      sfx.play('build');
+      pushToast('info', `Commissioned campus · Seed ${fresh.seedCode}`);
+    },
+    [commitState, profile.discoveredFabipedia, profile.unlockedAchievements, pushToast],
+  );
+
+  const handleTileClick = useCallback(
+    (x: number, y: number) => {
+      const tile = state.grid[y]?.[x];
+      if (!tile) return;
+      if (tile.building) {
+        setSelectedTile({ x, y });
+        sfx.play('click');
+        return;
+      }
+
+      const res = placeBuilding(state, x, y, selectedTool);
+      if (!res.ok) {
+        sfx.play('warning');
+        pushToast('warn', res.error ?? 'Cannot build here.');
+        return;
+      }
+      setSelectedTile({ x, y });
+      commitState(res.state);
+      sfx.play('build');
+    },
+    [commitState, pushToast, selectedTool, state],
+  );
+
+  const handleUpgrade = useCallback(
+    (x: number, y: number) => {
+      const res = upgradeBuilding(state, x, y);
+      if (!res.ok) {
+        sfx.play('warning');
+        pushToast('warn', res.error ?? 'Cannot upgrade.');
+        return;
+      }
+      commitState(res.state);
+      sfx.play('upgrade');
+    },
+    [commitState, pushToast, state],
+  );
+
+  const handleDemolish = useCallback(
+    (x: number, y: number) => {
+      const res = demolishBuilding(state, x, y);
+      if (!res.ok) return;
+      setSelectedTile(null);
+      commitState(res.state);
+      sfx.play('demolish');
+    },
+    [commitState, state],
+  );
+
+  const handleNextQuarter = useCallback(() => {
+    if (state.status !== 'playing' || state.pendingEvent) return;
+    const next = advanceQuarter(state);
+    commitState(next);
+    if (next.status === 'won') sfx.play('victory');
+    else if (next.status !== 'playing') sfx.play('defeat');
+    else if (next.pendingEvent) sfx.play('event');
+    else if (next.yieldBreakdown.yieldPct >= 78) sfx.play('clean_batch');
+    else if (next.resources.coolingCapacity < next.resources.thermalLoad) sfx.play('warning');
+    else sfx.play('turn');
+  }, [commitState, state]);
+
+  const handleAdvance4 = useCallback(() => {
+    if (state.status !== 'playing' || state.pendingEvent) return;
+    const res = advanceMultipleQuarters(state, 4);
+    commitState(res.state);
+    if (res.state.status === 'won') sfx.play('victory');
+    else if (res.state.status !== 'playing') sfx.play('defeat');
+    else if (res.state.pendingEvent) sfx.play('event');
+    else sfx.play('turn');
+    pushToast(
+      'info',
+      `Simulated ${res.quartersAdvanced} quarter${res.quartersAdvanced === 1 ? '' : 's'} → Q${res.state.quarter}`,
+    );
+  }, [commitState, pushToast, state]);
+
+  const handleResearch = useCallback(
+    (techId: string) => {
+      const res = researchTech(state, techId);
+      if (!res.ok) {
+        sfx.play('warning');
+        pushToast('warn', res.error ?? 'Cannot research yet.');
+        return;
+      }
+      commitState(res.state);
+      sfx.play('tech');
+    },
+    [commitState, pushToast, state],
+  );
+
+  const handleResolveEvent = useCallback(
+    (choiceIndex: 0 | 1) => {
+      const res = resolveEvent(state, choiceIndex);
+      if (!res.ok) return;
+      commitState(res.state);
+      sfx.play('click');
+    },
+    [commitState, state],
+  );
+
+  const handleSelectNode = useCallback(
+    (node: NodeTier) => {
+      const res = selectActiveNode(state, node);
+      if (!res.ok) return;
+      commitState(res.state);
+      sfx.play('click');
+      pushToast('info', `Switched fab line to ${node} process node`);
+    },
+    [commitState, pushToast, state],
+  );
+
+  const toggleAudio = useCallback(() => {
+    setAudioMuted((prev) => {
+      const nextMuted = !prev;
+      sfx.setMuted(nextMuted);
+      if (!nextMuted) sfx.play('click');
+      setProfile((p) => {
+        const nextP = { ...p, audioMuted: nextMuted };
+        saveToStorage(storage, state, nextP);
+        return nextP;
+      });
+      return nextMuted;
+    });
+  }, [state, storage]);
+
+  const handleSetViewMode = useCallback(
+    (mode: '3d' | '2d') => {
+      setViewMode(mode);
+      setProfile((p) => {
+        const nextP = { ...p, preferredViewMode: mode };
+        saveToStorage(storage, state, nextP);
+        return nextP;
+      });
+    },
+    [state, storage],
+  );
+
+  const handleToggleReducedMotion = useCallback(() => {
+    setReducedMotion((prev) => {
+      const next = !prev;
+      setProfile((p) => {
+        const nextP = { ...p, reducedMotionOverride: next };
+        saveToStorage(storage, state, nextP);
+        return nextP;
+      });
+      return next;
+    });
+  }, [state, storage]);
+
+  // Global keyboard shortcuts (Space, 1-0, T, F, M, Esc)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === 'Escape') {
+        setTechOpen(false);
+        setFabOpen(false);
+        setAwardsOpen(false);
+        setSaveOpen(false);
+        setSelectedTile(null);
+        return;
+      }
+      if (showSetup || state.pendingEvent) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!techOpen && !fabOpen && !awardsOpen && !saveOpen) {
+          handleNextQuarter();
+        }
+        return;
+      }
+      const lower = e.key.toLowerCase();
+      if (lower === 't') {
+        setTechOpen((o) => !o);
+      } else if (lower === 'f') {
+        setFabOpen((o) => !o);
+      } else if (lower === 'm') {
+        toggleAudio();
+      } else if (/^[0-9]$/.test(e.key)) {
+        const idx = e.key === '0' ? 9 : Number(e.key) - 1;
+        const b = BUILDING_LIST[idx];
+        if (b) {
+          setSelectedTool(b.type);
+          sfx.play('click');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    awardsOpen,
+    fabOpen,
+    handleNextQuarter,
+    saveOpen,
+    showSetup,
+    state.pendingEvent,
+    techOpen,
+    toggleAudio,
+  ]);
+
+  return (
+    <div className="safe-area-shell flex h-[100dvh] w-full flex-col overflow-hidden bg-[#060b14] text-slate-100">
+      {/* Top HUD */}
+      <TopHud
+        state={state}
+        audioMuted={audioMuted}
+        sidebarOpen={sidebarOpen}
+        onSelectNode={handleSelectNode}
+        onOpenTech={() => {
+          sfx.play('click');
+          setTechOpen(true);
+        }}
+        onOpenFabipedia={openFabipedia}
+        onOpenAwards={() => {
+          sfx.play('click');
+          setAwardsOpen(true);
+        }}
+        onOpenSaveMenu={() => {
+          sfx.play('click');
+          setSaveOpen(true);
+        }}
+        onToggleAudio={toggleAudio}
+        onToggleSidebar={() => setSidebarOpen((o) => !o)}
+      />
+
+      {/* Live Advisor Coach Bar */}
+      <AdvisorBar
+        tip={advisorTip}
+        onSelectRecommendedTool={(type) => {
+          setSelectedTool(type);
+          sfx.play('click');
+        }}
+        onOpenFabipedia={openFabipedia}
+      />
+
+      {/* Main 3D / 2D Stage + Collapsible Telemetry Sidebar */}
+      <main className="relative flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+          {viewMode === '3d' ? (
+            <Campus3D
+              state={state}
+              selectedTool={selectedTool}
+              selectedTile={selectedTile}
+              recommendedBuild={advisorTip.recommendedBuild}
+              reducedMotion={reducedMotion}
+              cameraPreset={cameraPreset}
+              onTileClick={handleTileClick}
+            />
+          ) : (
+            <Campus2D
+              state={state}
+              selectedTool={selectedTool}
+              selectedTile={selectedTile}
+              recommendedBuild={advisorTip.recommendedBuild}
+              reducedMotion={reducedMotion}
+              onTileClick={handleTileClick}
+            />
+          )}
+
+          {/* Camera & 3D/2D Viewport Controls (top-right inside canvas) */}
+          <div className="glass-panel absolute right-3 top-3 z-20 flex items-center gap-1 rounded-xl p-1 shadow-lg">
+            {viewMode === '3d' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setCameraPreset('iso')}
+                  title="Isometric Tactical View"
+                  className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                    cameraPreset === 'iso'
+                      ? 'bg-cyan-500/25 text-cyan-200'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Iso
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCameraPreset('cinematic')}
+                  title="Low Cinematic Unreal Angle"
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                    cameraPreset === 'cinematic'
+                      ? 'bg-cyan-500/25 text-cyan-200'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Camera className="h-3 w-3" /> Cine
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCameraPreset('top')}
+                  title="Top-Down Overhead Angle"
+                  className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                    cameraPreset === 'top'
+                      ? 'bg-cyan-500/25 text-cyan-200'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Top
+                </button>
+                <div className="mx-0.5 h-4 w-px bg-slate-700" />
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => handleSetViewMode(viewMode === '3d' ? '2d' : '3d')}
+              title="Switch between 3D PBR WebGL and 2D Tactical Blueprint"
+              className="flex items-center gap-1 rounded-lg bg-slate-900/90 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-slate-800"
+            >
+              {viewMode === '3d' ? (
+                <>
+                  <Grid2x2 className="h-3 w-3" /> 2D
+                </>
+              ) : (
+                <>
+                  <Box className="h-3 w-3" /> 3D
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Floating Tile Inspector */}
+          <TileInspector
+            state={state}
+            tilePos={selectedTile}
+            onUpgrade={handleUpgrade}
+            onDemolish={handleDemolish}
+            onClose={() => setSelectedTile(null)}
+            onOpenFabipedia={openFabipedia}
+          />
+
+          {/* Non-intrusive Achievement / Fabipedia Toast Stack */}
+          <div className="pointer-events-none absolute bottom-3 right-3 z-30 flex flex-col items-end gap-1.5">
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-xl backdrop-blur-md ${
+                  t.kind === 'achievement'
+                    ? 'border-amber-400/60 bg-amber-950/90 text-amber-200'
+                    : t.kind === 'fabipedia'
+                      ? 'border-cyan-400/60 bg-cyan-950/90 text-cyan-200'
+                      : t.kind === 'warn'
+                        ? 'border-rose-400/60 bg-rose-950/90 text-rose-200'
+                        : 'border-slate-600 bg-slate-950/90 text-slate-100'
+                }`}
+              >
+                {t.kind === 'achievement' && <Award className="h-3.5 w-3.5 text-amber-300" />}
+                {t.kind === 'fabipedia' && <BookOpen className="h-3.5 w-3.5 text-cyan-300" />}
+                <span>{t.text}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Telemetry Sidebar */}
+        <TelemetrySidebar
+          state={state}
+          open={sidebarOpen}
+          onOpenFabipedia={openFabipedia}
+          onNewGame={() => setShowSetup(true)}
+        />
+      </main>
+
+      {/* Bottom Build Dock & Turn Controls */}
+      <BuildDock
+        state={state}
+        selectedTool={selectedTool}
+        recommendedType={advisorTip.recommendedBuild?.type}
+        onSelectTool={(type) => {
+          setSelectedTool(type);
+          sfx.play('click');
+        }}
+        onOpenFabipedia={openFabipedia}
+        onNextQuarter={handleNextQuarter}
+        onAdvance4={handleAdvance4}
+      />
+
+      {/* Modals & Drawers */}
+      {showSetup && (
+        <SetupModal
+          hasSavedGame={Boolean(loadSaveFromStorage(storage))}
+          profile={profile}
+          onResumeSaved={() => setShowSetup(false)}
+          onStartNew={handleStartNew}
+          onOpenFabipedia={openFabipedia}
+        />
+      )}
+
+      <TechTreeModal
+        state={state}
+        open={techOpen}
+        onClose={() => setTechOpen(false)}
+        onResearch={handleResearch}
+        onOpenFabipedia={openFabipedia}
+      />
+
+      <EventModal
+        state={state}
+        onResolve={handleResolveEvent}
+        onOpenFabipedia={openFabipedia}
+      />
+
+      <FabipediaDrawer
+        open={fabOpen}
+        focusEntryId={fabFocusId}
+        unlockedIds={state.unlockedFabipedia}
+        onClose={() => setFabOpen(false)}
+      />
+
+      <AwardsModal
+        open={awardsOpen}
+        profile={profile}
+        onClose={() => setAwardsOpen(false)}
+      />
+
+      <SaveSettingsModal
+        open={saveOpen}
+        state={state}
+        viewMode={viewMode}
+        reducedMotion={reducedMotion}
+        onClose={() => setSaveOpen(false)}
+        onExportJson={() => serializeSave(state, profile)}
+        onImportJson={(raw) => {
+          const res = deserializeSave(raw);
+          if (!res.ok) return { ok: false, message: res.error };
+          setState(res.envelope.state);
+          setProfile(res.envelope.profile);
+          saveToStorage(storage, res.envelope.state, res.envelope.profile);
+          setShowSetup(false);
+          return {
+            ok: true,
+            message: res.migrated
+              ? 'Imported & migrated legacy save cleanly!'
+              : 'Save imported cleanly!',
+          };
+        }}
+        onSetViewMode={handleSetViewMode}
+        onToggleReducedMotion={handleToggleReducedMotion}
+        onConfirmReset={() => {
+          setSaveOpen(false);
+          setShowSetup(true);
+        }}
+      />
+
+      <EndgameModal
+        state={state}
+        onContinueEndless={() => {
+          const endless = enableEndlessMode(state);
+          commitState(endless);
+          pushToast('info', 'Endless Sandbox unlocked! Keep pushing to 1.4nm High-NA.');
+        }}
+        onPlayAgain={() => setShowSetup(true)}
+      />
+    </div>
+  );
+};
+export default App;
