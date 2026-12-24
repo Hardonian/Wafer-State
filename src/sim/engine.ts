@@ -1,3 +1,4 @@
+import { type CampaignOrScenarioId, SCENARIO_BY_ID } from '../data/campaigns';
 import { evaluateAchievements } from './achievements';
 import { DIFFICULTIES, VICTORY_TARGET } from './balance';
 import { BUILDINGS, getLevelScale, getUpgradeCostM } from './buildings';
@@ -8,6 +9,7 @@ import {
   getDailyChallengeSpec,
 } from './challenges';
 import { createInitialCharacters, stepCharactersQuarter } from './characters';
+import { captureChronicleSnapshot } from './chronicle';
 import {
   createInitialCorps,
   getOwnedCorpBonuses,
@@ -16,8 +18,16 @@ import {
 import { DEFENSE_TIERS } from './defense_space';
 import { EVENT_BY_ID, GAME_EVENTS } from './events';
 import { TRANSIT_LANES, createInitialLogistics, stepLogisticsQuarter } from './logistics';
+import {
+  createInitialMacroEconomy,
+  getMacroModifiers,
+  stepMacroEconomyQuarter,
+} from './macro';
+import type { CustomModPack } from './mods';
 import { nextRngStep, normalizeSeed } from './prng';
 import { REGIONS } from './regions';
+import { stepRivalAIQuarter } from './rivalAI';
+import { evaluateScenarioProgress } from './scenarios';
 import {
   createInitialScientists,
   getScientistAggregates,
@@ -162,7 +172,12 @@ export function getEffectiveBuildCostM(state: GameState, type: BuildingType): nu
   const region = REGIONS[state.regionId];
   const techAgg = getTechAggregate(state.unlockedTechs);
   const effAgg = getActiveEffectsAggregate(state.activeEffects);
-  const mult = region.modifiers.buildCostMultiplier * techAgg.buildCostMultiplier * effAgg.buildCostMultiplier;
+  const macroMult = state.macro ? getMacroModifiers(state.macro).buildCostMultiplier : 1;
+  const mult =
+    region.modifiers.buildCostMultiplier *
+    techAgg.buildCostMultiplier *
+    effAgg.buildCostMultiplier *
+    macroMult;
   return Math.max(8, Math.round(BUILDINGS[type].costM * mult));
 }
 
@@ -404,7 +419,12 @@ export function evaluateCampus(state: GameState): {
   );
   const extraSkuRevM = Math.max(0, skuEval.bonusRevenueM - 6);
 
-  // Revenue calculation
+  // Revenue calculation coupled with Macro-Economy demand wave & Rival price-war pressure
+  const macroMod = state.macro
+    ? getMacroModifiers(state.macro)
+    : { demandMultiplier: 1, tensionBias: 0, materialSpotMultiplier: 1 };
+  const priceWarMult = Math.max(0.88, 1 + (state.rivalPriceWarDelta ?? 0));
+
   const waferRevenueM =
     shippedUnits *
     node.revenuePerUnitM *
@@ -413,7 +433,9 @@ export function evaluateCampus(state: GameState): {
     region.modifiers.marketAccessBonus *
     diff.revenueMultiplier *
     eff.revenueMultiplier *
-    corpBonus.revenueMult;
+    corpBonus.revenueMult *
+    macroMod.demandMultiplier *
+    priceWarMult;
 
   const defenseRevM = defSpec.quarterlyContractM + corpBonus.defenseCashPerQuarter;
   const revenueM = Math.max(0, waferRevenueM + defenseRevM + extraSkuRevM + Math.max(0, eff.cashPerQuarterM));
@@ -434,7 +456,7 @@ export function evaluateCampus(state: GameState): {
     laneSpec.speedBonusShare * 0.3 +
     skuEval.benchmarkShareBonus;
 
-  // Tension growth: higher market share, leading-edge nodes & defense contracts attract geopolitical heat
+  // Tension growth: higher market share, leading-edge nodes, defense contracts & macro bias
   const prominenceHeat =
     (state.marketShare > 18 ? (state.marketShare - 18) * 0.05 : 0) +
     (node.order >= 3 ? 0.65 : 0.15);
@@ -442,7 +464,8 @@ export function evaluateCampus(state: GameState): {
     (region.modifiers.tensionGrowthPerQuarter + prominenceHeat) * diff.tensionGrowthMultiplier +
     tech.tensionPerQuarterDelta +
     eff.tensionPerQuarter +
-    defSpec.tensionDriftDelta -
+    defSpec.tensionDriftDelta +
+    macroMod.tensionBias -
     tensionRelief;
 
   // Assign per-tile health status for 3D visual halos & sparks
@@ -572,6 +595,8 @@ export interface CreateGameOptions {
   endlessMode?: boolean;
   challengeMode?: ChallengeModeId;
   dailyDate?: Date;
+  scenarioId?: CampaignOrScenarioId;
+  modPack?: CustomModPack | null;
   persistentFabipedia?: readonly string[];
   persistentAchievements?: readonly string[];
 }
@@ -579,13 +604,17 @@ export interface CreateGameOptions {
 export function createInitialState(options: CreateGameOptions): GameState {
   const challengeMode: ChallengeModeId = options.challengeMode ?? 'standard_campaign';
   const challengeSpec = CHALLENGE_MODES[challengeMode];
+  const scenarioSpec = options.scenarioId ? SCENARIO_BY_ID[options.scenarioId] : undefined;
+  const modScenario = options.modPack?.scenario;
 
-  let resolvedRegionId: RegionId = options.regionId;
-  let resolvedDifficulty: DifficultyId = options.difficulty ?? 'standard';
-  let seedCode = formatShareableSeed(options.seedCode ?? options.seed ?? 2026);
+  let resolvedRegionId: RegionId = modScenario?.regionId ?? scenarioSpec?.regionId ?? options.regionId;
+  let resolvedDifficulty: DifficultyId = modScenario?.difficulty ?? scenarioSpec?.difficulty ?? options.difficulty ?? 'standard';
+  let seedCode = formatShareableSeed(
+    options.seedCode ?? modScenario?.seedCode ?? scenarioSpec?.defaultSeedCode ?? options.seed ?? 2026,
+  );
   let dailyDateKey: string | undefined;
 
-  if (challengeMode === 'daily_challenge') {
+  if (challengeMode === 'daily_challenge' && !scenarioSpec && !modScenario) {
     const daily = getDailyChallengeSpec(options.dailyDate);
     resolvedRegionId = daily.regionId;
     resolvedDifficulty = daily.difficulty;
@@ -595,23 +624,42 @@ export function createInitialState(options: CreateGameOptions): GameState {
 
   const region = REGIONS[resolvedRegionId];
   const diffCfg = DIFFICULTIES[resolvedDifficulty];
-  const seed = normalizeSeed(options.seedCode ?? options.seed ?? seedCode);
+  const seed = normalizeSeed(options.seedCode ?? modScenario?.seedCode ?? scenarioSpec?.defaultSeedCode ?? options.seed ?? seedCode);
   const { grid, nextSeq } = buildStarterGrid(resolvedRegionId);
 
-  const startingCashM = Math.round(region.startingCashM * diffCfg.startingCashMultiplier);
-  const startingTension = challengeSpec.startingTensionOverride ?? region.startingTension;
+  const startingCashM =
+    modScenario?.startingCashM ??
+    scenarioSpec?.startingOverrides.cashM ??
+    Math.round(region.startingCashM * diffCfg.startingCashMultiplier);
+  const startingTension =
+    modScenario?.startingTension ??
+    scenarioSpec?.startingOverrides.tension ??
+    challengeSpec.startingTensionOverride ??
+    region.startingTension;
+  const startingNode: NodeTier =
+    modScenario?.startingNode ?? scenarioSpec?.startingOverrides.activeNode ?? '28nm';
+  const nodeOrd = NODE_ORDER.indexOf(startingNode);
+  const unlockedNodes: NodeTier[] = NODE_ORDER.slice(0, Math.max(1, nodeOrd + 1));
+  const quartersLimit = modScenario?.quartersLimit ?? scenarioSpec?.quartersLimit ?? CAMPAIGN_QUARTERS;
+
+  const macro = createInitialMacroEconomy();
+  if (scenarioSpec?.startingOverrides.macroPhase) {
+    macro.phase = scenarioSpec.startingOverrides.macroPhase;
+  }
 
   const starterFabipedia = Array.from(
     new Set([
       ...(options.persistentFabipedia ?? []),
       region.fabipediaId,
       'tech_murphy_yield',
+      'm5_bullwhip_effect',
       'bldg_litho_bay',
       'bldg_packaging_fab',
       'bldg_upw_plant',
       'bldg_cooling_tower',
       'bldg_power_substation',
       'bldg_rd_lab',
+      ...(scenarioSpec ? [scenarioSpec.fabipediaId] : []),
     ]),
   );
 
@@ -629,14 +677,14 @@ export function createInitialState(options: CreateGameOptions): GameState {
 
     cashM: startingCashM,
     lowestCashM: startingCashM,
-    rdPoints: region.startingRd,
+    rdPoints: scenarioSpec?.startingOverrides.rdPoints ?? region.startingRd,
     tension: startingTension,
-    marketShare: region.startingMarketShare,
+    marketShare: scenarioSpec?.startingOverrides.marketShare ?? region.startingMarketShare,
 
-    activeNode: '28nm',
-    unlockedNodes: ['28nm'],
+    activeNode: startingNode,
+    unlockedNodes,
     nodeQuartersOnCurrent: 2,
-    unlockedTechs: [],
+    unlockedTechs: [...(scenarioSpec?.startingOverrides.unlockedTechs ?? [])],
 
     grid,
     nextBuildingSeq: nextSeq,
@@ -683,15 +731,18 @@ export function createInitialState(options: CreateGameOptions): GameState {
       upkeepM: 0,
       netCashM: 0,
       yieldPct: 75,
-      marketShare: region.startingMarketShare,
+      marketShare: scenarioSpec?.startingOverrides.marketShare ?? region.startingMarketShare,
       tension: startingTension,
       rdEarned: 0,
-      headline:
-        challengeMode === 'ironman_embargo'
-          ? `Ironman Embargo active in ${region.name}! Tension starts at 65.`
-          : challengeMode === 'daily_challenge'
-            ? `Daily Fab Challenge (${seedCode}) live in ${region.name}!`
-            : `Campus commissioned in ${region.name}. Ready for first wafer run!`,
+      headline: options.modPack
+        ? `Custom Mod "${options.modPack.name}" launched in ${region.name}!`
+        : scenarioSpec
+          ? `${scenarioSpec.title} commissioned in ${region.name}!`
+          : challengeMode === 'ironman_embargo'
+            ? `Ironman Embargo active in ${region.name}! Tension starts at 65.`
+            : challengeMode === 'daily_challenge'
+              ? `Daily Fab Challenge (${seedCode}) live in ${region.name}!`
+              : `Campus commissioned in ${region.name}. Ready for first wafer run!`,
       newlyUnlockedFabipedia: [],
     },
     visualCues: [],
@@ -703,7 +754,7 @@ export function createInitialState(options: CreateGameOptions): GameState {
 
     totalRevenueM: 0,
     peakYieldPct: 0,
-    peakMarketShare: region.startingMarketShare,
+    peakMarketShare: scenarioSpec?.startingOverrides.marketShare ?? region.startingMarketShare,
     buildingsConstructed: 0,
 
     // Milestone 3: Corps, Espionage, M&A, Defense & Space
@@ -713,7 +764,7 @@ export function createInitialState(options: CreateGameOptions): GameState {
     suspicion: 0,
     honeytrapQuarters: 0,
     opsExecuted: 0,
-    defenseTier: 0,
+    defenseTier: scenarioSpec?.startingOverrides.defenseTier ?? 0,
     orbitalLaunches: 0,
     orbitalCoreLaunches: 0,
     launchWindowCountdown: 0,
@@ -726,8 +777,17 @@ export function createInitialState(options: CreateGameOptions): GameState {
     supplyChain: createInitialSupplyChain(),
     supplyBottlenecks: [],
     logistics: createInitialLogistics(),
-    auditHeat: 0,
+    auditHeat: scenarioSpec?.startingOverrides.auditHeat ?? 0,
     nonPoachQuarters: 0,
+
+    // Milestone 5: Macro Economy, Autonomous Rival AI, Scenarios, Chronicle & Mods
+    macro,
+    worldWire: [],
+    rivalPriceWarDelta: 0,
+    scenarioId: options.scenarioId,
+    quartersLimit,
+    chronicle: [],
+    activeModPack: options.modPack ?? null,
   };
 
   const evaluated = evaluateCampus(baseState);
@@ -746,6 +806,7 @@ export function createInitialState(options: CreateGameOptions): GameState {
       activeNode: baseState.activeNode,
     },
   ];
+  baseState.chronicle = [captureChronicleSnapshot(baseState, 'Campus Commissioned')];
 
   return baseState;
 }
@@ -1104,6 +1165,14 @@ function checkVictoryOrDefeat(state: GameState): GameState['status'] {
   // Check bankruptcy
   if (state.cashM < diff.bankruptcyFloorM) return 'lost_bankrupt';
 
+  // Check Story Act / Scenario objectives first if running a handcrafted scenario
+  if (!state.endlessMode && state.scenarioId) {
+    const scen = evaluateScenarioProgress(state);
+    if (scen.completed) return 'won';
+    if (scen.expired) return 'lost_timeout';
+    return 'playing';
+  }
+
   // Check Commercial Victory (2nm or 1.4nm at >=75% yield & >=35% share)
   const isVictoryNode = (VICTORY_TARGET.requiredNodes as readonly string[]).includes(
     state.activeNode,
@@ -1138,8 +1207,9 @@ function checkVictoryOrDefeat(state: GameState): GameState['status'] {
     return 'won_space';
   }
 
-  // Check 40-quarter campaign end
-  if (!state.endlessMode && state.quarter > CAMPAIGN_QUARTERS) {
+  // Check campaign quarter limit (40 default, or custom mod pack quartersLimit)
+  const limit = state.quartersLimit || CAMPAIGN_QUARTERS;
+  if (!state.endlessMode && state.quarter > limit) {
     return 'lost_timeout';
   }
 
@@ -1221,6 +1291,30 @@ export function advanceQuarter(state: GameState): GameState {
   const charStep = stepCharactersQuarter(state.characters, rngCursor, state.auditHeat);
   rngCursor = charStep.nextRngState;
 
+  // Milestone 5: Macro Economy cycle transition + Autonomous Rival AI turn
+  const macroStep = stepMacroEconomyQuarter(
+    state.macro,
+    rngCursor,
+    state.unlockedTechs.length,
+    res.metrologyCoverage,
+  );
+  rngCursor = macroStep.nextRngState;
+
+  const aiStep = stepRivalAIQuarter({
+    corps: corpStep.nextCorps,
+    scientists: sciStep.nextScientists,
+    supplyChain: supplyStep.nextMaterials,
+    macro: macroStep.nextMacro,
+    quarter: state.quarter + 1,
+    rngState: rngCursor,
+    playerAuditHeat: state.auditHeat,
+    playerMarketShare: state.marketShare,
+    honeytrapActive: state.honeytrapQuarters > 0,
+    nonPoachActive: state.nonPoachQuarters > 0,
+    doctrineOverrides: state.activeModPack?.rivalDoctrines,
+  });
+  rngCursor = aiStep.nextRngState;
+
   const whistlePenaltyM = charStep.whistleblowerTriggered ? 24 : 0;
   const whistleTension = charStep.whistleblowerTriggered ? 8 : 0;
 
@@ -1229,15 +1323,18 @@ export function advanceQuarter(state: GameState): GameState {
     yld.effectiveDefectDensity,
     res.shippedUnits,
     state.quarter + 1,
-    getScientistAggregates(sciStep.nextScientists).gpuRevenueMult,
+    getScientistAggregates(aiStep.nextScientists).gpuRevenueMult *
+      getMacroModifiers(macroStep.nextMacro).gpuMsrpMultiplier,
     supplyModNext.hbmAvailable,
   );
 
   // Apply quarter cashflow (+ dividends - logistics penalty - whistleblower fine), R&D, share, tension
   const adjustedRevDelta = res.netCashM * logStep.revenuePenaltyMult + corpStep.dividendsM - whistlePenaltyM;
   const nextCashM = Number((state.cashM + adjustedRevDelta).toFixed(1));
-  const nextRd = Number((state.rdPoints + res.rdPerQuarter).toFixed(1));
-  const nextTension = Number(clamp(state.tension + res.tensionDelta + whistleTension, 0, 100).toFixed(1));
+  const nextRd = Number((state.rdPoints + res.rdPerQuarter + aiStep.playerRdBonus).toFixed(1));
+  const nextTension = Number(
+    clamp(state.tension + res.tensionDelta + whistleTension + aiStep.playerTensionDelta, 0, 100).toFixed(1),
+  );
   const nextShare = Number(clamp(state.marketShare + res.marketShareDelta, 1, 95).toFixed(1));
   const nextQuarter = state.quarter + 1;
   const nextSuspicion = clamp(state.suspicion - (state.honeytrapQuarters > 0 ? 8 : 4), 0, 100);
@@ -1320,20 +1417,23 @@ export function advanceQuarter(state: GameState): GameState {
     totalRevenueM: Number((state.totalRevenueM + res.revenueM).toFixed(1)),
     peakYieldPct: Math.max(state.peakYieldPct, yld.yieldPct),
     peakMarketShare: Math.max(state.peakMarketShare, nextShare),
-    corps: corpStep.nextCorps,
+    corps: aiStep.nextCorps,
     corpDeals: corpStep.nextDeals,
     incomingTakeoverBid: corpStep.incomingBid,
     suspicion: nextSuspicion,
     honeytrapQuarters: Math.max(0, state.honeytrapQuarters - 1),
     launchWindowCountdown: nextLaunchCountdown,
     characters: charStep.nextCharacters,
-    scientists: sciStep.nextScientists,
+    scientists: aiStep.nextScientists,
     skus: skuStep.updatedSkus,
-    supplyChain: supplyStep.nextMaterials,
-    supplyBottlenecks: supplyModNext.bottlenecks,
+    supplyChain: aiStep.nextSupplyChain,
+    supplyBottlenecks: evaluateSupplyChainModifiers(aiStep.nextSupplyChain).bottlenecks,
     logistics: logStep.nextLogistics,
     auditHeat: nextAuditHeat,
     nonPoachQuarters: Math.max(0, state.nonPoachQuarters - 1),
+    macro: macroStep.nextMacro,
+    worldWire: aiStep.worldWire,
+    rivalPriceWarDelta: aiStep.playerRevenueMultDelta,
   };
 
   const evDraw = maybeDrawEvent(draftBeforeEvent);
@@ -1434,6 +1534,8 @@ export function advanceQuarter(state: GameState): GameState {
       newlyUnlockedFabipedia: fabUnlock.added,
     },
   };
+  const keyNote = triggeredEvent?.title ?? aiStep.worldWire[0]?.headline;
+  finalState.chronicle = [...state.chronicle, captureChronicleSnapshot(finalState, keyNote)];
   const newAch = evaluateAchievements(finalState, finalState.unlockedAchievements);
   return {
     ...finalState,

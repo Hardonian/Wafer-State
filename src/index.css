@@ -26,6 +26,16 @@ body,
   -webkit-tap-highlight-color: transparent;
 }
 
+/* WCAG 2.2 AA visible keyboard focus rings */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
 .safe-area-shell {
   padding-top: var(--safe-top);
   padding-bottom: var(--safe-bottom);
@@ -37,6 +47,13 @@ body,
   background: var(--panel-glass);
   border: 1px solid var(--border-subtle);
   backdrop-filter: blur(14px);
+}
+
+/* High-Contrast Accessibility Panel Mode */
+.high-contrast .glass-panel {
+  background: #04070f;
+  border-color: rgba(125, 211, 252, 0.78);
+  backdrop-filter: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {

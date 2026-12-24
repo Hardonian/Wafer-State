@@ -1,7 +1,12 @@
+import type { CampaignOrScenarioId } from '../data/campaigns';
 import type { CharacterProfile } from './characters';
+import type { ChronicleSnapshot } from './chronicle';
 import type { CorpDeal, IncomingTakeoverBid, MegaCorpState } from './corps';
 import type { DefenseTier } from './defense_space';
 import type { LogisticsState } from './logistics';
+import type { MacroEconomyState } from './macro';
+import type { CustomModPack } from './mods';
+import type { WorldWireItem } from './rivalAI';
 import type { ScientistProfile } from './scientists';
 import type { ProductSku } from './skus';
 import type { MaterialChannelState } from './supplyChain';
@@ -280,4 +285,13 @@ export interface GameState {
   logistics: LogisticsState;
   auditHeat: number; // 0..100 backroom audit exposure
   nonPoachQuarters: number;
+
+  // Milestone 5: Autonomous Rival AI, Macro-Economy, 3-Act Campaign, Chronicle & Mods
+  macro: MacroEconomyState;
+  worldWire: WorldWireItem[];
+  rivalPriceWarDelta: number;
+  scenarioId?: CampaignOrScenarioId;
+  quartersLimit: number;
+  chronicle: ChronicleSnapshot[];
+  activeModPack?: CustomModPack | null;
 }

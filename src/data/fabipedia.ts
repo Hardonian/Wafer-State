@@ -822,6 +822,176 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     didYouKnow:
       'A clever compiler update alone can frequently speed up AI inference on the exact same physical GPU chip by 20–40% overnight.',
   },
+
+  // ==================== MACRO-ECONOMY, CYCLES & DOCTRINES (12 -> 68 TOTAL) ====================
+  {
+    id: 'm5_bullwhip_effect',
+    tab: 'silicon_supply',
+    title: 'The Semiconductor Bullwhip Effect',
+    nickname: 'Wave-Pool Over-Ordering',
+    analogy:
+      'When a store runs slightly low on umbrellas during one rainy weekend, every distributor panics and orders triple—flooding the warehouse right as the sun comes back out.',
+    howItWorks:
+      'Because fabricating a wafer takes 3–4 months and building a new fab takes 3 years, small consumer demand ripples get amplified up the supply chain into dramatic shortages followed by painful surpluses.',
+    gameRule:
+      'Watch the Macro Forecast Band in the World Wire bar! Time big Litho Bay expansions before AI/Mobile booms and hold cash buffers before Post-Boom Inventory Gluts.',
+    didYouKnow:
+      'Global semiconductor revenue has historically oscillated between +25% boom years and -10% inventory corrections roughly every 3 to 5 years.',
+  },
+  {
+    id: 'm5_inventory_glut',
+    tab: 'silicon_supply',
+    title: 'Post-Boom Inventory Gluts',
+    nickname: 'Chip Winter Bargains',
+    analogy:
+      'When everyone buys two extra winter coats during a blizzard, clothing shops slash prices all spring—and well-funded buyers scoop up struggling stores cheap.',
+    howItWorks:
+      'During an inventory correction, cloud and consumer OEMs burn through stockpiled chips instead of placing new wafer starts, driving spot prices down and pressuring heavily indebted foundries.',
+    gameRule:
+      'During Post-Boom Inventory Glut quarters, wafer revenue softens (-15%), yet upstream material spot costs drop and distressed AI rivals become far cheaper M&A takeover targets!',
+    didYouKnow:
+      'Counter-cyclical CapEx—investing in cleanroom shells during a chip downturn so fresh capacity comes online right as demand rebounds—is a classic hallmark of winning foundries.',
+  },
+  {
+    id: 'm5_capex_opex',
+    tab: 'silicon_supply',
+    title: 'CapEx vs. OpEx in Megafabs',
+    nickname: 'Buying the Oven vs. Paying the Electric Bill',
+    analogy:
+      'CapEx is the giant upfront check to buy a restaurant’s ovens and marble counters; OpEx is the monthly rent, electricity, flour, and chef salaries.',
+    howItWorks:
+      'Semiconductor fabrication is among the most capital-intensive industries on Earth: depreciation on multi-hundred-million-dollar scanners dominates cost per wafer, demanding >80% fab utilization.',
+    gameRule:
+      'Build costs reflect CapEx (affected by interest rates & subsidies), while quarterly upkeep reflects OpEx. Never overbuild Litho Bays faster than your utilities and cash reserves can sustain.',
+    didYouKnow:
+      'Outfitting a single state-of-the-art 300mm cleanroom with EUV scanners, etchers, and metrology tools can require over $20 billion in upfront CapEx before shipping wafer #1.',
+  },
+  {
+    id: 'm5_learning_curve',
+    tab: 'silicon_supply',
+    title: 'Yield Learning Curves',
+    nickname: 'Practice Makes Spotless Silicon',
+    analogy:
+      'Your first batch of sourdough bread comes out lopsided; by batch eight you know the exact humidity, oven draft, and timing to bake golden loaves every time.',
+    howItWorks:
+      'Every new process node launches with higher early defect rates. Quarter by quarter, yield engineers refine lithography dose, plasma etch uniformity, and defect inspection rules until yield plateaus above 80–90%.',
+    gameRule:
+      'Staying on a process node steadily grows your Process Maturity bonus (cutting defect density up to 28%; twice as fast once AI Wafer Defect Analytics is researched).',
+    didYouKnow:
+      'Foundries track "yield ramp velocity"—how many months it takes a new node to climb from 50% early pilot yield to 80%+ mass-production yield—as their single sharpest competitive metric.',
+  },
+  {
+    id: 'm5_industrial_policy',
+    tab: 'silicon_supply',
+    title: 'Sovereign Industrial Policy',
+    nickname: 'Nations Betting on Silicon',
+    analogy:
+      'Countries view leading-edge fabs like modern shipyards or power grids—strategic pillars worth backing with multi-billion-dollar grants and tax credits.',
+    howItWorks:
+      'Governments deploy capital grants, investment tax credits, R&D consortium funding, and defense procurement guarantees to anchor advanced chip manufacturing inside allied borders.',
+    gameRule:
+      'Sovereign Subsidy Waves periodically cut CapEx build costs by -10%, while Trusted Foundry Defense tiers trade steady government contracts against rival bloc tension.',
+    didYouKnow:
+      'Industrial policy grants rarely cover 100% of a fab’s cost—they typically fund 15–30% of upfront shell and tool CapEx to tip site-selection math toward a region.',
+  },
+  {
+    id: 'm5_antitrust_breakups',
+    tab: 'silicon_supply',
+    title: 'Antitrust Scrutiny & Remedies',
+    nickname: 'Keeping the Playing Field Open',
+    analogy:
+      'If one team buys every referee and stadium in the league, the commissioner steps in with strict rules—or forces them to sell off teams.',
+    howItWorks:
+      'Competition authorities evaluate horizontal mergers (foundry buying foundry) and vertical lock-ins (foundry buying sole optics supplier) to prevent monopoly pricing or supply foreclosure.',
+    gameRule:
+      'Hostile takeovers of rival foundries and optics monopolists add diplomatic/antitrust tension, and aggressive acquirers like ByteForge Fab may raid distressed firms.',
+    didYouKnow:
+      'To win merger approval, chip companies often sign legally binding behavioral remedies promising to keep supplying rivals on fair, non-discriminatory terms for 5–10 years.',
+  },
+  {
+    id: 'm5_strategic_stockpiles',
+    tab: 'silicon_supply',
+    title: 'Strategic Material Stockpiles',
+    nickname: 'The Cleanroom Rainy-Day Pantry',
+    analogy:
+      'Keeping extra jars of specialty spices in the basement costs a tiny bit of shelf rent—until a storm closes the roads and you’re the only kitchen still cooking.',
+    howItWorks:
+      'Fabs balance "just-in-time" lean inventory against "just-in-case" buffer reserves of neon, specialty photoresists, quartz crucibles, and HBM stacks to survive supplier bids and port strikes.',
+    gameRule:
+      'Maintain 2–6 quarters of material buffer in Supply & Logistics. Stockpiles automatically absorb upstream disruptions before your bays stall!',
+    didYouKnow:
+      'Some advanced EUV photoresists have strict cold-chain shelf lives of just a few months—meaning fabs must rotate stockpiles constantly rather than hoarding indefinitely.',
+  },
+  {
+    id: 'm5_interest_rates',
+    tab: 'silicon_supply',
+    title: 'Interest Rates & Fab Financing',
+    nickname: 'The Cost of Borrowing Billions',
+    analogy:
+      'When mortgage rates climb from 3% to 7%, building a new house suddenly costs way more every month—the same math applies to $15-billion fabs.',
+    howItWorks:
+      'Foundries finance megafab construction and M&A acquisitions through corporate bonds, syndicated loans, and customer prepayments. Rising interest rates raise hurdle rates for new capacity.',
+    gameRule:
+      'Macro Interest Rates (2.5%–7.5%) scale campus construction costs; expand aggressively when rates are low or a Sovereign Subsidy Wave is active!',
+    didYouKnow:
+      'During tight rate cycles, hyperscaler cloud buyers sometimes pre-pay billions in cash deposits directly to foundries to guarantee dedicated wafer capacity years in advance.',
+  },
+  {
+    id: 'm5_price_wars',
+    tab: 'silicon_supply',
+    title: 'Price Wars & Fab Utilization',
+    nickname: 'Keeping the Ovens Running',
+    analogy:
+      'An airline would rather sell an empty seat for half price than fly it empty—because the fuel bill is already paid either way.',
+    howItWorks:
+      'Because cleanroom fixed depreciation and HVAC power run 24/7 regardless of orders, Cost Leader foundries slash wafer prices during downturns to keep tools busy, squeezing competitors’ margins.',
+    gameRule:
+      'When a Cost Leader rival launches a price war on the World Wire, defend your margins by shrinking to leading-edge nodes, boosting yield, or signing Defense/AI contracts.',
+    didYouKnow:
+      'Mature nodes like 28nm and 40nm often face intense cyclical price competition, whereas leading-edge 3nm and 2nm nodes command strong pricing power due to scarce global capacity.',
+  },
+  {
+    id: 'm5_demand_forecasting',
+    tab: 'silicon_supply',
+    title: 'Demand Forecasting & Lead Times',
+    nickname: 'Steering a Supertanker',
+    analogy:
+      'A supertanker takes miles to turn after you spin the wheel—so the captain relies on radar far ahead of the bow.',
+    howItWorks:
+      'Because tool delivery lead times stretch 12–24 months, semiconductor planners combine customer wafer forecasts, channel inventory telemetry, and macro indicators to avoid mistimed expansions.',
+    gameRule:
+      'Your Quarter-Ahead Macro Forecast confidence grows from 58% up to 94% as you research more technologies and build E-Beam Metrology analytics.',
+    didYouKnow:
+      'Chipmakers track subtle leading indicators—like substrate order backlogs and OSAT packaging test utilization—months before end-consumer electronics sales visibly slow.',
+  },
+  {
+    id: 'm5_rival_doctrines',
+    tab: 'silicon_supply',
+    title: 'Corporate Doctrines in Silicon',
+    nickname: 'Every Rival Plays a Different Game',
+    analogy:
+      'One studio chases Oscar masterpieces, another builds budget blockbusters, and a third buys up all the movie theaters.',
+    howItWorks:
+      'Real semiconductor firms specialize along distinct strategic doctrines: Leading-Edge Pursuers invest heavily in R&D, Cost Leaders squeeze mature nodes, Vertical Monopolists guard choke-point tools, and Defense Hawks serve sovereign aerospace.',
+    gameRule:
+      'Read each rival’s Doctrine badge on the World Wire to anticipate their next move—and load custom JSON mod packs to remix doctrines anytime!',
+    didYouKnow:
+      'No single company on Earth manufactures every lithography mirror, photoresist polymer, wafer boule, EDA design tool, and finished processor alone—every doctrine depends on the wider web.',
+  },
+  {
+    id: 'm5_fx_tariffs',
+    tab: 'silicon_supply',
+    title: 'FX Swings & Tariff Corridors',
+    nickname: 'Border Tolls on Tiny Chips',
+    analogy:
+      'Imagine paying a 15% toll every time an ingredient crosses a bridge—suddenly choosing which side of the river you bake on changes your whole profit.',
+    howItWorks:
+      'Currency exchange swings and bilateral tariff schedules shift landed chip costs across trading blocs, pushing global foundries to diversify regional footprints and secure multilateral trade accords.',
+    gameRule:
+      'Macro FX/Tariff indices gently modulate export margins each quarter, while keeping Geopolitical Tension below 45 prevents steep tariff drag.',
+    didYouKnow:
+      'International trade agreements like the Information Technology Agreement historically kept baseline tariffs on most finished semiconductors near 0%—making modern targeted export controls a historic shift.',
+  },
 ];
 
 export const FABIPEDIA_BY_ID: Record<string, FabipediaEntry> = Object.fromEntries(

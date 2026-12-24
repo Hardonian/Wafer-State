@@ -113,7 +113,7 @@ export const ACHIEVEMENT_BY_ID: Record<string, AchievementDefinition> = Object.f
   ACHIEVEMENTS.map((a) => [a.id, a]),
 );
 
-export const TOTAL_FABIPEDIA_ENTRIES = 56;
+export const TOTAL_FABIPEDIA_ENTRIES = 68;
 
 export function evaluateAchievements(
   state: GameState,

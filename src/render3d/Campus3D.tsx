@@ -22,6 +22,18 @@ import {
 } from './fabScene3D';
 
 export type CameraPreset = 'iso' | 'cinematic' | 'top';
+export type QualityPreset = 'low' | 'balanced' | 'high';
+
+function disposeObject3D(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
+      obj.geometry?.dispose();
+      const mat = obj.material;
+      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+      else mat?.dispose();
+    }
+  });
+}
 
 interface Campus3DProps {
   state: GameState;
@@ -30,7 +42,10 @@ interface Campus3DProps {
   recommendedBuild?: { type: BuildingType; x: number; y: number };
   reducedMotion: boolean;
   cameraPreset: CameraPreset;
+  qualityPreset: QualityPreset;
   thermalOverlay: boolean;
+  photoMode?: boolean;
+  captureTrigger?: number;
   onTileClick: (x: number, y: number) => void;
   onTileHover?: (tile: { x: number; y: number } | null) => void;
 }
@@ -55,7 +70,10 @@ export const Campus3D: React.FC<Campus3DProps> = ({
   recommendedBuild,
   reducedMotion,
   cameraPreset,
+  qualityPreset,
   thermalOverlay,
+  photoMode = false,
+  captureTrigger = 0,
   onTileClick,
   onTileHover,
 }) => {
@@ -78,6 +96,8 @@ export const Campus3D: React.FC<Campus3DProps> = ({
   recRef.current = recommendedBuild;
   const reducedRef = useRef(reducedMotion);
   reducedRef.current = reducedMotion;
+  const qualityRef = useRef(qualityPreset);
+  qualityRef.current = qualityPreset;
   const thermalRef = useRef(thermalOverlay);
   thermalRef.current = thermalOverlay;
   const clickCbRef = useRef(onTileClick);
@@ -130,11 +150,12 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     rimLight: THREE.PointLight;
     rig: AnimatedRig;
     chillerPositions: THREE.Vector3[];
+    flowInstanced: THREE.InstancedMesh | null;
     flowParticles: {
-      mesh: THREE.Mesh;
       pipe: ConduitPipe;
       t: number;
       speed: number;
+      scale: number;
     }[];
     freightPulse: { mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; t: number } | null;
     sparks: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[];
@@ -153,8 +174,9 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: qualityRef.current !== 'low',
         powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
         alpha: false,
       });
     } catch {
@@ -412,6 +434,7 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       rimLight,
       rig,
       chillerPositions: [],
+      flowInstanced: null,
       flowParticles: [],
       freightPulse: null,
       sparks: [],
@@ -657,15 +680,23 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         }
       }
 
-      // Animate 3D conduit flow pulses + miniature wafer shuttles
-      for (const fp of ctx3.flowParticles) {
-        fp.t = (fp.t + dt * fp.speed * motionScale) % 1;
-        const pts = fp.pipe.points;
-        if (pts.length === 3 && pts[0] && pts[1] && pts[2]) {
-          if (fp.t < 0.5) fp.mesh.position.lerpVectors(pts[0], pts[1], fp.t * 2);
-          else fp.mesh.position.lerpVectors(pts[1], pts[2], (fp.t - 0.5) * 2);
+      // Animate InstancedMesh 3D conduit flow pulses + miniature wafer FOUP shuttles (single draw call!)
+      if (ctx3.flowInstanced && ctx3.flowParticles.length > 0) {
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < ctx3.flowParticles.length; i++) {
+          const fp = ctx3.flowParticles[i]!;
+          fp.t = (fp.t + dt * fp.speed * motionScale) % 1;
+          const pts = fp.pipe.points;
+          if (pts.length === 3 && pts[0] && pts[1] && pts[2]) {
+            if (fp.t < 0.5) dummy.position.lerpVectors(pts[0], pts[1], fp.t * 2);
+            else dummy.position.lerpVectors(pts[1], pts[2], (fp.t - 0.5) * 2);
+          }
+          dummy.rotation.set(0, elapsed * 2.4 + i, 0);
+          dummy.scale.setScalar(fp.scale);
+          dummy.updateMatrix();
+          ctx3.flowInstanced.setMatrixAt(i, dummy.matrix);
         }
-        fp.mesh.rotation.y += dt * 2.4 * motionScale;
+        ctx3.flowInstanced.instanceMatrix.needsUpdate = true;
       }
 
       // Animate global freight shipping arc pulse along campus perimeter
@@ -782,7 +813,7 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         }
       }
 
-      if (ctx3.composer && !reducedRef.current) {
+      if (ctx3.composer && !reducedRef.current && qualityRef.current === 'high') {
         ctx3.composer.render();
       } else {
         renderer.render(scene, camera);
@@ -801,10 +832,34 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
+      disposeObject3D(scene);
       renderer.dispose();
       threeRef.current = null;
     };
   }, []);
+
+  // Apply dynamic 3D Quality Preset (Low / Balanced / High) without recreating WebGL context
+  useEffect(() => {
+    const ctx3 = threeRef.current;
+    if (!ctx3) return;
+    const dprCap = qualityPreset === 'low' ? 1.0 : qualityPreset === 'balanced' ? 1.5 : 2.0;
+    ctx3.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+    ctx3.sunLight.castShadow = qualityPreset !== 'low';
+  }, [qualityPreset]);
+
+  // One-click Photo Mode PNG Snapshot capture
+  useEffect(() => {
+    if (captureTrigger === 0 || !threeRef.current) return;
+    try {
+      const dataUrl = threeRef.current.renderer.domElement.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `wafer-state-campus-Q${stateRef.current.quarter}.png`;
+      a.click();
+    } catch {
+      // Safe fallback
+    }
+  }, [captureTrigger]);
 
   // Sync buildings, 3D conduit tubes, freight arc, thermal overlay, earthquake trigger, and floating popups
   useEffect(() => {
@@ -827,10 +882,15 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       ctx3.quakeIntensity = 0.65;
     }
 
+    disposeObject3D(ctx3.buildingsGroup);
+    disposeObject3D(ctx3.conduitsGroup);
+    disposeObject3D(ctx3.flowGroup);
+    disposeObject3D(ctx3.freightGroup);
     ctx3.buildingsGroup.clear();
     ctx3.conduitsGroup.clear();
     ctx3.flowGroup.clear();
     ctx3.freightGroup.clear();
+    ctx3.flowInstanced = null;
     ctx3.flowParticles = [];
     ctx3.chillerPositions = [];
     ctx3.rig.fans = [];
@@ -903,29 +963,35 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       }
     }
 
+    // Batch all conduit flow beads / FOUP shuttles into a single InstancedMesh draw call!
     for (let i = 0; i < pipes.length; i++) {
       const pipe = pipes[i]!;
       const col = pipe.kind === 'power' ? 0xfbbf24 : pipe.kind === 'water' ? 0x22d3ee : 0xc084fc;
       const tube = createConduitTubeMesh(pipe.points, pipe.kind === 'wafer' ? 0.032 : 0.042, col, 0.45);
       ctx3.conduitsGroup.add(tube);
+    }
 
-      const pGeom =
-        pipe.kind === 'power'
-          ? new THREE.OctahedronGeometry(0.11, 0)
-          : pipe.kind === 'water'
-            ? new THREE.SphereGeometry(0.095, 10, 10)
-            : new THREE.CylinderGeometry(0.16, 0.16, 0.12, 6);
-      const pMat = new THREE.MeshBasicMaterial({
-        color: pipe.kind === 'power' ? 0xfde047 : pipe.kind === 'water' ? 0x67e8f9 : 0xf3e8ff,
-      });
-      const particle = new THREE.Mesh(pGeom, pMat);
-      ctx3.flowGroup.add(particle);
-      ctx3.flowParticles.push({
-        mesh: particle,
-        pipe,
-        t: (i * 0.29) % 1,
-        speed: pipe.kind === 'power' ? 0.56 : pipe.kind === 'water' ? 0.36 : 0.28,
-      });
+    if (pipes.length > 0) {
+      const instGeom = new THREE.OctahedronGeometry(0.12, 1);
+      const instMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const instMesh = new THREE.InstancedMesh(instGeom, instMat, pipes.length);
+      const tmpColor = new THREE.Color();
+      for (let i = 0; i < pipes.length; i++) {
+        const pipe = pipes[i]!;
+        tmpColor.setHex(
+          pipe.kind === 'power' ? 0xfde047 : pipe.kind === 'water' ? 0x67e8f9 : 0xf3e8ff,
+        );
+        instMesh.setColorAt(i, tmpColor);
+        ctx3.flowParticles.push({
+          pipe,
+          t: (i * 0.29) % 1,
+          speed: pipe.kind === 'power' ? 0.56 : pipe.kind === 'water' ? 0.36 : 0.28,
+          scale: pipe.kind === 'wafer' ? 1.25 : 0.9,
+        });
+      }
+      if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
+      ctx3.flowGroup.add(instMesh);
+      ctx3.flowInstanced = instMesh;
     }
 
     // Animated external freight logistics arc on campus edge (Air / Ocean / Secure Rail)
@@ -995,7 +1061,7 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       <div ref={containerRef} className="h-full w-full cursor-pointer" />
 
       {/* Supply bottleneck / Weather alert badge overlay */}
-      {(state.supplyBottlenecks.length > 0 || state.activeWeather !== 'clear') && (
+      {!photoMode && (state.supplyBottlenecks.length > 0 || state.activeWeather !== 'clear') && (
         <div className="pointer-events-none absolute left-3 bottom-11 z-20 flex flex-wrap gap-1.5">
           {state.activeWeather !== 'clear' && (
             <span className="rounded-full border border-amber-400/60 bg-amber-950/85 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-200 backdrop-blur-md">
@@ -1040,7 +1106,8 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         </div>
       ))}
 
-      <div className="pointer-events-none absolute bottom-2.5 left-3 hidden items-center gap-3 rounded-lg border border-slate-700/60 bg-slate-950/75 px-2.5 py-1 text-[10px] text-slate-300 backdrop-blur-md md:flex">
+      {!photoMode && (
+        <div className="pointer-events-none absolute bottom-2.5 left-3 hidden items-center gap-3 rounded-lg border border-slate-700/60 bg-slate-950/75 px-2.5 py-1 text-[10px] text-slate-300 backdrop-blur-md md:flex">
         <span className="flex items-center gap-1">
           <span className="inline-block h-2 w-2 rotate-45 bg-amber-300" /> Power
         </span>
@@ -1053,6 +1120,7 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         <span className="text-slate-500">|</span>
         <span className="text-slate-400">Right-Drag Orbit · Middle/Alt-Drag Pan · Scroll/Pinch Zoom</span>
       </div>
+      )}
     </div>
   );
 };

@@ -2,9 +2,9 @@ import { computeCampaignScore } from './achievements';
 import { createInitialState, evaluateCampus } from './engine';
 import type { GameState } from './types';
 
-export const SAVE_SCHEMA_VERSION = 3;
-export const STORAGE_KEY_SAVE = 'wafer_state_save_v3';
-export const STORAGE_KEY_PROFILE = 'wafer_state_profile_v3';
+export const SAVE_SCHEMA_VERSION = 4;
+export const STORAGE_KEY_SAVE = 'wafer_state_save_v4';
+export const STORAGE_KEY_PROFILE = 'wafer_state_profile_v4';
 
 export interface DailyLeaderboardEntry {
   dateKey: string;
@@ -217,6 +217,13 @@ export function deserializeSave(
     logistics: rawState.logistics ?? baseline.logistics,
     auditHeat: typeof rawState.auditHeat === 'number' ? rawState.auditHeat : 0,
     nonPoachQuarters: typeof rawState.nonPoachQuarters === 'number' ? rawState.nonPoachQuarters : 0,
+    macro: rawState.macro ?? baseline.macro,
+    worldWire: Array.isArray(rawState.worldWire) ? rawState.worldWire : [],
+    rivalPriceWarDelta: typeof rawState.rivalPriceWarDelta === 'number' ? rawState.rivalPriceWarDelta : 0,
+    scenarioId: rawState.scenarioId,
+    quartersLimit: typeof rawState.quartersLimit === 'number' ? rawState.quartersLimit : baseline.quartersLimit,
+    chronicle: Array.isArray(rawState.chronicle) ? rawState.chronicle : baseline.chronicle,
+    activeModPack: rawState.activeModPack ?? null,
   };
 
   // Re-evaluate live physics to ensure zero stale or NaN values
