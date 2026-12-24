@@ -1,0 +1,244 @@
+export const GRID_COLS = 8;
+export const GRID_ROWS = 6;
+export const CAMPAIGN_QUARTERS = 40;
+
+export type RegionId =
+  | 'pacific-island'
+  | 'desert-subsidy'
+  | 'northern-hydro'
+  | 'atlantic-corridor';
+
+export type DifficultyId = 'cozy' | 'standard' | 'mogul';
+
+export type NodeTier = '28nm' | '14nm' | '7nm' | '5nm' | '3nm' | '2nm' | '1.4nm';
+
+export type BuildingType =
+  | 'litho_bay'
+  | 'upw_plant'
+  | 'cooling_tower'
+  | 'packaging_fab'
+  | 'rd_lab'
+  | 'talent_campus'
+  | 'cleanroom_hepa'
+  | 'metrology_lab'
+  | 'power_substation'
+  | 'trade_embassy';
+
+export type TechBranch = 'litho' | 'physics' | 'geo';
+
+export type TileHealth = 'optimal' | 'strained' | 'critical';
+
+export interface BuildingInstance {
+  id: string;
+  type: BuildingType;
+  level: 1 | 2 | 3;
+  x: number;
+  y: number;
+  builtQuarter: number;
+  health: TileHealth;
+  adjacencyBonus: number;
+}
+
+export interface GridTile {
+  x: number;
+  y: number;
+  padBonus: 'none' | 'geothermal_cool' | 'aquifer' | 'grid_trunk' | 'clean_foundation';
+  building: BuildingInstance | null;
+}
+
+export interface ResourceSnapshot {
+  powerSupplyMW: number;
+  powerDemandMW: number;
+  upwSupplyML: number;
+  upwDemandML: number;
+  coolingCapacity: number;
+  thermalLoad: number;
+  packagingCapacity: number;
+  packagingDemand: number;
+  cleanroomScore: number; // 0-100 (higher is cleaner; 90+ ~ ISO-1)
+  metrologyCoverage: number; // 0-1.5
+  talentSkill: number; // 0-100
+  waferStarts: number; // thousand wafers/quarter equivalent
+  goodWafers: number;
+  shippedUnits: number;
+  rdPerQuarter: number;
+  revenueM: number;
+  upkeepM: number;
+  netCashM: number;
+  tensionDelta: number;
+  marketShareDelta: number;
+}
+
+export interface YieldFactorDetail {
+  id: string;
+  label: string;
+  nickname: string;
+  status: 'good' | 'warn' | 'critical';
+  multiplier: number; // 1.0 = neutral, <1 reduces defects (good), >1 increases defects (bad)
+  summary: string;
+}
+
+export interface YieldBreakdown {
+  yieldPct: number; // 0-100
+  effectiveDefectDensity: number; // defects / cm^2
+  dieAreaCm2: number;
+  baseDefectDensity: number;
+  maturityBonus: number;
+  factors: YieldFactorDetail[];
+}
+
+export interface ActiveEffect {
+  id: string;
+  sourceEventId: string;
+  label: string;
+  remainingQuarters: number;
+  delayQuarters: number; // >0 means pending delayed trigger
+  modifiers: EffectModifiers;
+}
+
+export interface EffectModifiers {
+  cashPerQuarterM?: number;
+  instantCashM?: number;
+  rdMultiplier?: number;
+  powerSupplyMultiplier?: number;
+  upwSupplyMultiplier?: number;
+  coolingMultiplier?: number;
+  defectMultiplier?: number;
+  tensionPerQuarter?: number;
+  instantTension?: number;
+  marketShareDelta?: number;
+  buildCostMultiplier?: number;
+  revenueMultiplier?: number;
+}
+
+export interface EventChoice {
+  id: string;
+  label: string;
+  description: string;
+  immediateText: string;
+  delayedText?: string;
+  immediate: {
+    cashM?: number;
+    rd?: number;
+    tension?: number;
+    marketShare?: number;
+  };
+  ongoing?: {
+    label: string;
+    durationQuarters: number;
+    delayQuarters?: number;
+    modifiers: EffectModifiers;
+  };
+}
+
+export interface GameEvent {
+  id: string;
+  title: string;
+  category: 'hazard' | 'geopolitics' | 'supply' | 'market';
+  fabipediaId: string;
+  minQuarter: number;
+  description: string;
+  regionWeights: Record<RegionId, number>;
+  choices: [EventChoice, EventChoice];
+}
+
+export interface PendingEvent {
+  eventId: string;
+  quarter: number;
+}
+
+export interface HistoryPoint {
+  quarter: number;
+  cashM: number;
+  yieldPct: number;
+  tension: number;
+  marketShare: number;
+  rdPoints: number;
+  activeNode: NodeTier;
+}
+
+export interface VisualCue {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  tone: 'positive' | 'warning' | 'danger' | 'info';
+  quarter: number;
+}
+
+export interface QuarterSummary {
+  quarter: number;
+  revenueM: number;
+  upkeepM: number;
+  netCashM: number;
+  yieldPct: number;
+  marketShare: number;
+  tension: number;
+  rdEarned: number;
+  headline: string;
+  eventTriggered?: string;
+  newlyUnlockedFabipedia: string[];
+}
+
+export type GameStatus =
+  | 'playing'
+  | 'won'
+  | 'lost_bankrupt'
+  | 'lost_embargo'
+  | 'lost_timeout';
+
+export interface AdvisorTip {
+  id: string;
+  severity: 'info' | 'opportunity' | 'warning' | 'critical';
+  title: string;
+  message: string;
+  actionHint?: string;
+  fabipediaId?: string;
+  recommendedBuild?: {
+    type: BuildingType;
+    x: number;
+    y: number;
+  };
+}
+
+export interface GameState {
+  seed: number;
+  rngState: number;
+  regionId: RegionId;
+  difficulty: DifficultyId;
+  endlessMode: boolean;
+  quarter: number;
+  status: GameStatus;
+
+  cashM: number;
+  rdPoints: number;
+  tension: number; // 0..100
+  marketShare: number; // 0..100
+
+  activeNode: NodeTier;
+  unlockedNodes: NodeTier[];
+  nodeQuartersOnCurrent: number;
+  unlockedTechs: string[];
+
+  grid: GridTile[][]; // [y][x]
+  nextBuildingSeq: number;
+
+  activeEffects: ActiveEffect[];
+  pendingEvent: PendingEvent | null;
+  eventHistory: string[];
+  quartersSinceLastEvent: number;
+
+  resources: ResourceSnapshot;
+  yieldBreakdown: YieldBreakdown;
+  history: HistoryPoint[];
+  lastSummary: QuarterSummary;
+  visualCues: VisualCue[];
+
+  unlockedFabipedia: string[];
+  recentFabipediaUnlocks: string[];
+
+  totalRevenueM: number;
+  peakYieldPct: number;
+  peakMarketShare: number;
+  buildingsConstructed: number;
+}
