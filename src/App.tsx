@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, BookOpen, Box, Camera, Flame, Grid2x2 } from 'lucide-react';
-import { sfx } from './audio/sfx';
+import { Award, BookOpen, Box, Camera, Download, Eye, Flame, Grid2x2 } from 'lucide-react';
+import { type AudioVolumes, soundEngine } from './audio/soundEngine';
+import type { CampaignOrScenarioId } from './data/campaigns';
 import { FABIPEDIA_BY_ID } from './data/fabipedia';
+import type { LocaleId } from './i18n';
 import { Campus2D } from './render/Campus2D';
-import { Campus3D, type CameraPreset } from './render3d/Campus3D';
+import { Campus3D, type CameraPreset, type QualityPreset } from './render3d/Campus3D';
 import { ACHIEVEMENT_BY_ID } from './sim/achievements';
 import { getAdvisorTip } from './sim/advisor';
 import { executeBackroomDeal } from './sim/backroom';
@@ -28,6 +30,7 @@ import {
 import { executeCovertOp } from './sim/espionage';
 import { setTransitLane, upgradeEsdPackaging } from './sim/logistics';
 import { buyCorpStake, defendHostileBid, launchHostileTakeover, sellCorpStake } from './sim/ma';
+import type { CustomModPack } from './sim/mods';
 import {
   type PersistentProfile,
   deserializeSave,
@@ -47,6 +50,7 @@ import {
 } from './ui/AchievementsAndSaveModals';
 import { AdvisorBar } from './ui/AdvisorBar';
 import { BuildDock } from './ui/BuildDock';
+import { ChronicleModal } from './ui/ChronicleModal';
 import { EventModal } from './ui/EventModal';
 import { FabipediaDrawer } from './ui/FabipediaDrawer';
 import { GrandStrategyDrawer, type StrategyTabId } from './ui/GrandStrategyDrawer';
@@ -55,6 +59,9 @@ import { TechTreeModal } from './ui/TechTreeModal';
 import { TelemetrySidebar } from './ui/TelemetrySidebar';
 import { TileInspector } from './ui/TileInspector';
 import { TopHud } from './ui/TopHud';
+import { WorldWireBar } from './ui/WorldWireBar';
+
+const sfx = soundEngine;
 
 interface ToastBanner {
   id: string;
@@ -111,7 +118,19 @@ export const App: React.FC = () => {
   const [techOpen, setTechOpen] = useState(false);
   const [strategyOpen, setStrategyOpen] = useState(false);
   const [strategyTab, setStrategyTab] = useState<StrategyTabId>('corps');
+  const [chronicleOpen, setChronicleOpen] = useState(false);
   const [thermalOverlay, setThermalOverlay] = useState(false);
+  const [qualityPreset, setQualityPreset] = useState<QualityPreset>('high');
+  const [photoMode, setPhotoMode] = useState(false);
+  const [captureTrigger, setCaptureTrigger] = useState(0);
+  const [colorblindMode, setColorblindMode] = useState(false);
+  const [highContrast, setHighContrast] = useState(false);
+  const [textScalePct, setTextScalePct] = useState(100);
+  const [locale, setLocale] = useState<LocaleId>('en');
+  const [audioVolumes, setAudioVolumes] = useState<AudioVolumes>(() => ({
+    ...soundEngine.getVolumes(),
+    muted: initialBoot.prof.audioMuted,
+  }));
   const [fabOpen, setFabOpen] = useState(false);
   const [fabFocusId, setFabFocusId] = useState<string | null>(null);
   const [awardsOpen, setAwardsOpen] = useState(false);
@@ -171,12 +190,16 @@ export const App: React.FC = () => {
       difficulty: DifficultyId;
       challengeMode: ChallengeModeId;
       seedCode: string;
+      scenarioId?: CampaignOrScenarioId;
+      modPack?: CustomModPack | null;
     }) => {
       const fresh = createInitialState({
         regionId: opts.regionId,
         difficulty: opts.difficulty,
         challengeMode: opts.challengeMode,
         seedCode: opts.seedCode,
+        scenarioId: opts.scenarioId,
+        modPack: opts.modPack,
         persistentFabipedia: profile.discoveredFabipedia,
         persistentAchievements: profile.unlockedAchievements,
       });
@@ -360,9 +383,11 @@ export const App: React.FC = () => {
       if (e.key === 'Escape') {
         setTechOpen(false);
         setStrategyOpen(false);
+        setChronicleOpen(false);
         setFabOpen(false);
         setAwardsOpen(false);
         setSaveOpen(false);
+        setPhotoMode(false);
         setSelectedTile(null);
         return;
       }
@@ -370,7 +395,7 @@ export const App: React.FC = () => {
 
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!techOpen && !strategyOpen && !fabOpen && !awardsOpen && !saveOpen) {
+        if (!techOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen) {
           handleNextQuarter();
         }
         return;
@@ -380,6 +405,8 @@ export const App: React.FC = () => {
         setTechOpen((o) => !o);
       } else if (lower === 'g') {
         setStrategyOpen((o) => !o);
+      } else if (lower === 'c') {
+        setChronicleOpen((o) => !o);
       } else if (lower === 'f') {
         setFabOpen((o) => !o);
       } else if (lower === 'm') {
@@ -408,44 +435,72 @@ export const App: React.FC = () => {
   ]);
 
   return (
-    <div className="safe-area-shell flex h-[100dvh] w-full flex-col overflow-hidden bg-[#060b14] text-slate-100">
-      {/* Top HUD */}
-      <TopHud
-        state={state}
-        audioMuted={audioMuted}
-        sidebarOpen={sidebarOpen}
-        onSelectNode={handleSelectNode}
-        onOpenTech={() => {
-          sfx.play('click');
-          setTechOpen(true);
-        }}
-        onOpenStrategy={() => {
-          sfx.play('click');
-          setStrategyTab(state.incomingTakeoverBid ? 'corps' : strategyTab);
-          setStrategyOpen(true);
-        }}
-        onOpenFabipedia={openFabipedia}
-        onOpenAwards={() => {
-          sfx.play('click');
-          setAwardsOpen(true);
-        }}
-        onOpenSaveMenu={() => {
-          sfx.play('click');
-          setSaveOpen(true);
-        }}
-        onToggleAudio={toggleAudio}
-        onToggleSidebar={() => setSidebarOpen((o) => !o)}
-      />
+    <div
+      className={`safe-area-shell flex h-[100dvh] w-full flex-col overflow-hidden bg-[#060b14] text-slate-100 ${
+        highContrast ? 'high-contrast' : ''
+      }`}
+      style={{ fontSize: `${textScalePct}%` }}
+    >
+      {/* Top HUD (hidden cleanly in Photo Mode) */}
+      {!photoMode && (
+        <TopHud
+          state={state}
+          locale={locale}
+          colorblindMode={colorblindMode}
+          audioMuted={audioMuted}
+          sidebarOpen={sidebarOpen}
+          onSelectNode={handleSelectNode}
+          onOpenTech={() => {
+            sfx.play('click');
+            setTechOpen(true);
+          }}
+          onOpenStrategy={() => {
+            sfx.play('click');
+            setStrategyTab(state.incomingTakeoverBid ? 'corps' : strategyTab);
+            setStrategyOpen(true);
+          }}
+          onOpenChronicle={() => {
+            sfx.play('click');
+            setChronicleOpen(true);
+          }}
+          onOpenFabipedia={openFabipedia}
+          onOpenAwards={() => {
+            sfx.play('click');
+            setAwardsOpen(true);
+          }}
+          onOpenSaveMenu={() => {
+            sfx.play('click');
+            setSaveOpen(true);
+          }}
+          onToggleAudio={toggleAudio}
+          onToggleSidebar={() => setSidebarOpen((o) => !o)}
+        />
+      )}
+
+      {/* World Wire Rival Intel Ticker + Macro Economy Forecast */}
+      {!photoMode && (
+        <WorldWireBar
+          macro={state.macro}
+          worldWire={state.worldWire}
+          onOpenFabipedia={openFabipedia}
+          onOpenEmpire={() => {
+            setStrategyTab('corps');
+            setStrategyOpen(true);
+          }}
+        />
+      )}
 
       {/* Live Advisor Coach Bar */}
-      <AdvisorBar
-        tip={advisorTip}
-        onSelectRecommendedTool={(type) => {
-          setSelectedTool(type);
-          sfx.play('click');
-        }}
-        onOpenFabipedia={openFabipedia}
-      />
+      {!photoMode && (
+        <AdvisorBar
+          tip={advisorTip}
+          onSelectRecommendedTool={(type) => {
+            setSelectedTool(type);
+            sfx.play('click');
+          }}
+          onOpenFabipedia={openFabipedia}
+        />
+      )}
 
       {/* Main 3D / 2D Stage + Collapsible Telemetry Sidebar */}
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -458,7 +513,10 @@ export const App: React.FC = () => {
               recommendedBuild={advisorTip.recommendedBuild}
               reducedMotion={reducedMotion}
               cameraPreset={cameraPreset}
+              qualityPreset={qualityPreset}
               thermalOverlay={thermalOverlay}
+              photoMode={photoMode}
+              captureTrigger={captureTrigger}
               onTileClick={handleTileClick}
             />
           ) : (
@@ -524,6 +582,28 @@ export const App: React.FC = () => {
                 >
                   <Flame className="h-3 w-3" /> Heat
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setPhotoMode((p) => !p)}
+                  title="Toggle Clean Photo / Screenshot Mode"
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                    photoMode
+                      ? 'bg-emerald-500/35 text-emerald-200'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Eye className="h-3 w-3" /> {photoMode ? 'Exit Photo' : 'Photo'}
+                </button>
+                {photoMode && (
+                  <button
+                    type="button"
+                    onClick={() => setCaptureTrigger((n) => n + 1)}
+                    title="Download PNG Snapshot"
+                    className="flex items-center gap-1 rounded-lg bg-cyan-600 px-2 py-1 text-[10px] font-bold text-white"
+                  >
+                    <Download className="h-3 w-3" /> PNG
+                  </button>
+                )}
                 <div className="mx-0.5 h-4 w-px bg-slate-700" />
               </>
             )}
@@ -579,27 +659,31 @@ export const App: React.FC = () => {
         </div>
 
         {/* Right Telemetry Sidebar */}
-        <TelemetrySidebar
-          state={state}
-          open={sidebarOpen}
-          onOpenFabipedia={openFabipedia}
-          onNewGame={() => setShowSetup(true)}
-        />
+        {!photoMode && (
+          <TelemetrySidebar
+            state={state}
+            open={sidebarOpen}
+            onOpenFabipedia={openFabipedia}
+            onNewGame={() => setShowSetup(true)}
+          />
+        )}
       </main>
 
       {/* Bottom Build Dock & Turn Controls */}
-      <BuildDock
-        state={state}
-        selectedTool={selectedTool}
-        recommendedType={advisorTip.recommendedBuild?.type}
-        onSelectTool={(type) => {
-          setSelectedTool(type);
-          sfx.play('click');
-        }}
-        onOpenFabipedia={openFabipedia}
-        onNextQuarter={handleNextQuarter}
-        onAdvance4={handleAdvance4}
-      />
+      {!photoMode && (
+        <BuildDock
+          state={state}
+          selectedTool={selectedTool}
+          recommendedType={advisorTip.recommendedBuild?.type}
+          onSelectTool={(type) => {
+            setSelectedTool(type);
+            sfx.play('click');
+          }}
+          onOpenFabipedia={openFabipedia}
+          onNextQuarter={handleNextQuarter}
+          onAdvance4={handleAdvance4}
+        />
+      )}
 
       {/* Modals & Drawers */}
       {showSetup && (
@@ -808,7 +892,13 @@ export const App: React.FC = () => {
         open={saveOpen}
         state={state}
         viewMode={viewMode}
+        qualityPreset={qualityPreset}
         reducedMotion={reducedMotion}
+        colorblindMode={colorblindMode}
+        highContrast={highContrast}
+        textScalePct={textScalePct}
+        locale={locale}
+        audioVolumes={audioVolumes}
         onClose={() => setSaveOpen(false)}
         onExportJson={() => serializeSave(state, profile)}
         onImportJson={(raw) => {
@@ -826,11 +916,26 @@ export const App: React.FC = () => {
           };
         }}
         onSetViewMode={handleSetViewMode}
+        onSetQualityPreset={setQualityPreset}
         onToggleReducedMotion={handleToggleReducedMotion}
+        onToggleColorblind={() => setColorblindMode((v) => !v)}
+        onToggleHighContrast={() => setHighContrast((v) => !v)}
+        onSetTextScalePct={setTextScalePct}
+        onSetLocale={setLocale}
+        onSetAudioVolumes={(patch) => {
+          soundEngine.setVolumes(patch);
+          setAudioVolumes(soundEngine.getVolumes());
+        }}
         onConfirmReset={() => {
           setSaveOpen(false);
           setShowSetup(true);
         }}
+      />
+
+      <ChronicleModal
+        open={chronicleOpen}
+        state={state}
+        onClose={() => setChronicleOpen(false)}
       />
 
       <EndgameModal
@@ -840,6 +945,7 @@ export const App: React.FC = () => {
           commitState(endless);
           pushToast('info', 'Endless Sandbox unlocked! Keep pushing to 1.4nm High-NA.');
         }}
+        onOpenChronicle={() => setChronicleOpen(true)}
         onPlayAgain={() => setShowSetup(true)}
       />
     </div>

@@ -1,16 +1,19 @@
 {
   "name": "wafer-state",
-  "version": "0.1.0",
+  "version": "1.0.0-rc1",
   "private": true,
-  "description": "Wafer State — Top-down semiconductor fabrication & geopolitical strategy tycoon.",
+  "description": "Wafer State — 3D Semiconductor Fabrication & Geopolitical Grand-Strategy Tycoon.",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "soak": "vitest run src/sim/__tests__/soak.test.ts",
+    "e2e": "node scripts/e2e-smoke.mjs",
+    "verify:release": "npm run typecheck && npm run test && npm run build",
     "cap:sync": "npx cap sync android",
     "tauri:build": "npx tauri build"
   },

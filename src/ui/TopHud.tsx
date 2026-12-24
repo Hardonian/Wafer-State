@@ -4,12 +4,14 @@ import {
   BookOpen,
   Building2,
   Cpu,
+  FileBarChart2,
   FlaskConical,
   PanelRight,
   Save,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { type LocaleId, t } from '../i18n';
 import { TOTAL_FABIPEDIA_ENTRIES } from '../sim/achievements';
 import { REGIONS } from '../sim/regions';
 import { TECH_TREE, canResearchTech } from '../sim/techTree';
@@ -18,11 +20,14 @@ import { CAMPAIGN_QUARTERS } from '../sim/types';
 
 interface TopHudProps {
   state: GameState;
+  locale: LocaleId;
+  colorblindMode: boolean;
   audioMuted: boolean;
   sidebarOpen: boolean;
   onSelectNode: (node: NodeTier) => void;
   onOpenTech: () => void;
   onOpenStrategy: () => void;
+  onOpenChronicle: () => void;
   onOpenFabipedia: (entryId?: string) => void;
   onOpenAwards: () => void;
   onOpenSaveMenu: () => void;
@@ -32,11 +37,14 @@ interface TopHudProps {
 
 export const TopHud: React.FC<TopHudProps> = ({
   state,
+  locale,
+  colorblindMode,
   audioMuted,
   sidebarOpen,
   onSelectNode,
   onOpenTech,
   onOpenStrategy,
+  onOpenChronicle,
   onOpenFabipedia,
   onOpenAwards,
   onOpenSaveMenu,
@@ -68,7 +76,7 @@ export const TopHud: React.FC<TopHudProps> = ({
           <div className="font-mono text-[10px] text-cyan-300 whitespace-nowrap">
             {state.endlessMode
               ? `∞ Q${state.quarter}`
-              : `Q${Math.min(state.quarter, CAMPAIGN_QUARTERS)}/${CAMPAIGN_QUARTERS}`}{' '}
+              : `Q${Math.min(state.quarter, state.quartersLimit || CAMPAIGN_QUARTERS)}/${state.quartersLimit || CAMPAIGN_QUARTERS}`}{' '}
             · {region.name.split(' ')[0]}
           </div>
         </div>
@@ -118,10 +126,13 @@ export const TopHud: React.FC<TopHudProps> = ({
         <button
           type="button"
           onClick={() => onOpenFabipedia('tech_murphy_yield')}
+          aria-label={`Wafer Yield ${y.yieldPct.toFixed(1)} percent`}
           title="Click to learn Murphy-Poisson Yield Physics"
           className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 text-left transition hover:border-emerald-400/50 min-w-[68px]"
         >
-          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Yield</span>
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+            {t(locale, 'hud.yield')}
+          </span>
           <span
             className={`font-mono text-xs font-extrabold tabular-nums ${
               y.yieldPct >= 75
@@ -131,6 +142,7 @@ export const TopHud: React.FC<TopHudProps> = ({
                   : 'text-rose-400'
             }`}
           >
+            {colorblindMode ? (y.yieldPct >= 75 ? '● ' : y.yieldPct >= 58 ? '▲ ' : '■ ') : ''}
             {y.yieldPct.toFixed(1)}%
           </span>
           <span className="font-mono text-[9px] text-slate-400">Goal 75%</span>
@@ -276,6 +288,16 @@ export const TopHud: React.FC<TopHudProps> = ({
           <span className="font-mono text-[10px] text-cyan-200">
             {state.unlockedFabipedia.length}/{TOTAL_FABIPEDIA_ENTRIES}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenChronicle}
+          aria-label="Open Executive Chronicle"
+          title="Open Chronicle & Post-Mortem (Shortcut: C)"
+          className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900/90 text-cyan-200 hover:border-cyan-400/50"
+        >
+          <FileBarChart2 className="h-3.5 w-3.5" />
         </button>
 
         <button

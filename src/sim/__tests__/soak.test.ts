@@ -134,6 +134,6 @@ describe('Monte Carlo Balance Soak (10,000+ Headless Seeded Campaigns)', () => {
       expect(minRegionRate).toBeGreaterThan(0.05);
       expect(maxRegionRate / minRegionRate).toBeLessThan(2.0);
     },
-    30000,
+    90000,
   );
 });

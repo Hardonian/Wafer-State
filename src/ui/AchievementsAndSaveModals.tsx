@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  FileBarChart2,
   Infinity as InfinityIcon,
   Monitor,
   Play,
@@ -12,6 +13,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import type { AudioVolumes } from '../audio/soundEngine';
+import { LOCALE_LIST, type LocaleId } from '../i18n';
+import type { QualityPreset } from '../render3d/Campus3D';
 import { ACHIEVEMENTS, computeCampaignScore } from '../sim/achievements';
 import type { PersistentProfile } from '../sim/save';
 import type { GameState } from '../sim/types';
@@ -107,12 +111,24 @@ interface SaveSettingsModalProps {
   open: boolean;
   state: GameState;
   viewMode: '3d' | '2d';
+  qualityPreset: QualityPreset;
   reducedMotion: boolean;
+  colorblindMode: boolean;
+  highContrast: boolean;
+  textScalePct: number;
+  locale: LocaleId;
+  audioVolumes: AudioVolumes;
   onClose: () => void;
   onExportJson: () => string;
   onImportJson: (raw: string) => { ok: boolean; message: string };
   onSetViewMode: (mode: '3d' | '2d') => void;
+  onSetQualityPreset: (q: QualityPreset) => void;
   onToggleReducedMotion: () => void;
+  onToggleColorblind: () => void;
+  onToggleHighContrast: () => void;
+  onSetTextScalePct: (pct: number) => void;
+  onSetLocale: (loc: LocaleId) => void;
+  onSetAudioVolumes: (patch: Partial<AudioVolumes>) => void;
   onConfirmReset: () => void;
 }
 
@@ -120,12 +136,24 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
   open,
   state,
   viewMode,
+  qualityPreset,
   reducedMotion,
+  colorblindMode,
+  highContrast,
+  textScalePct,
+  locale,
+  audioVolumes,
   onClose,
   onExportJson,
   onImportJson,
   onSetViewMode,
+  onSetQualityPreset,
   onToggleReducedMotion,
+  onToggleColorblind,
+  onToggleHighContrast,
+  onSetTextScalePct,
+  onSetLocale,
+  onSetAudioVolumes,
   onConfirmReset,
 }) => {
   const [importText, setImportText] = useState('');
@@ -163,7 +191,7 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md">
-      <div className="w-full max-w-lg rounded-2xl border border-cyan-400/35 bg-[#0b1322] p-5 shadow-2xl space-y-4">
+      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-cyan-400/35 bg-[#0b1322] p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div>
             <h2 className="text-base font-extrabold text-white">Save Data &amp; Display Settings</h2>
@@ -181,23 +209,146 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Display & Accessibility */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => onSetViewMode(viewMode === '3d' ? '2d' : '3d')}
-            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-cyan-400/40 bg-slate-900 px-3 text-xs font-bold text-cyan-200 hover:bg-slate-800"
-          >
-            <Monitor className="h-4 w-4" />
-            Renderer: {viewMode === '3d' ? '3D PBR WebGL' : '2D Tactical'}
-          </button>
-          <button
-            type="button"
-            onClick={onToggleReducedMotion}
-            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-bold text-slate-200 hover:border-cyan-400"
-          >
-            Motion: {reducedMotion ? 'Reduced' : 'Full'}
-          </button>
+        {/* Display, Quality, Language & WCAG 2.2 AA Accessibility */}
+        <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+          <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-cyan-300">
+            Graphics, Accessibility (WCAG AA) &amp; Language
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onSetViewMode(viewMode === '3d' ? '2d' : '3d')}
+              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-cyan-400/40 bg-slate-950 px-2.5 text-xs font-bold text-cyan-200"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              {viewMode === '3d' ? '3D PBR WebGL2' : '2D Tactical'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onSetQualityPreset(
+                  qualityPreset === 'high'
+                    ? 'balanced'
+                    : qualityPreset === 'balanced'
+                      ? 'low'
+                      : 'high',
+                )
+              }
+              className="flex min-h-[40px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs font-bold text-slate-200"
+            >
+              Quality: {qualityPreset.toUpperCase()}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleColorblind}
+              className={`min-h-[38px] rounded-lg border px-2.5 text-xs font-bold ${
+                colorblindMode
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                  : 'border-slate-700 bg-slate-950 text-slate-300'
+              }`}
+            >
+              Colorblind Icons: {colorblindMode ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleHighContrast}
+              className={`min-h-[38px] rounded-lg border px-2.5 text-xs font-bold ${
+                highContrast
+                  ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                  : 'border-slate-700 bg-slate-950 text-slate-300'
+              }`}
+            >
+              High Contrast: {highContrast ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleReducedMotion}
+              className={`min-h-[38px] rounded-lg border px-2.5 text-xs font-bold ${
+                reducedMotion
+                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                  : 'border-slate-700 bg-slate-950 text-slate-300'
+              }`}
+            >
+              Motion: {reducedMotion ? 'Reduced' : 'Full'}
+            </button>
+            <div className="flex items-center justify-between gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2">
+              <span className="text-[10.5px] font-bold text-slate-400">Lang</span>
+              <div className="flex gap-1">
+                {LOCALE_LIST.map((loc) => (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => onSetLocale(loc.id)}
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      locale === loc.id ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'
+                    }`}
+                  >
+                    {loc.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* UI Text Scale Slider (90%-125%) */}
+          <div className="flex items-center gap-3 text-xs">
+            <label htmlFor="text-scale-slider" className="w-28 text-[11px] text-slate-300">
+              Text Scale: <strong className="font-mono text-cyan-300">{textScalePct}%</strong>
+            </label>
+            <input
+              id="text-scale-slider"
+              type="range"
+              min={90}
+              max={125}
+              step={5}
+              value={textScalePct}
+              onChange={(e) => onSetTextScalePct(Number(e.target.value))}
+              className="flex-1 accent-cyan-400"
+            />
+          </div>
+
+          {/* Procedural Audio Volume Sliders (Master / SFX / Cleanroom HVAC Ambience) */}
+          <div className="grid grid-cols-3 gap-2 border-t border-slate-800 pt-2 text-[10.5px]">
+            <label className="flex flex-col gap-1 text-slate-300">
+              Master {Math.round(audioVolumes.master * 100)}%
+              <input
+                type="range"
+                aria-label="Master Volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioVolumes.master}
+                onChange={(e) => onSetAudioVolumes({ master: Number(e.target.value) })}
+                className="accent-cyan-400"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-slate-300">
+              SFX {Math.round(audioVolumes.sfx * 100)}%
+              <input
+                type="range"
+                aria-label="SFX Volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioVolumes.sfx}
+                onChange={(e) => onSetAudioVolumes({ sfx: Number(e.target.value) })}
+                className="accent-emerald-400"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-slate-300">
+              HVAC {Math.round(audioVolumes.ambience * 100)}%
+              <input
+                type="range"
+                aria-label="Cleanroom Ambience Volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioVolumes.ambience}
+                onChange={(e) => onSetAudioVolumes({ ambience: Number(e.target.value) })}
+                className="accent-violet-400"
+              />
+            </label>
+          </div>
         </div>
 
         {/* Export Save */}
@@ -295,12 +446,14 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
 interface EndgameModalProps {
   state: GameState;
   onContinueEndless: () => void;
+  onOpenChronicle: () => void;
   onPlayAgain: () => void;
 }
 
 export const EndgameModal: React.FC<EndgameModalProps> = ({
   state,
   onContinueEndless,
+  onOpenChronicle,
   onPlayAgain,
 }) => {
   if (state.status === 'playing') return null;
@@ -373,6 +526,13 @@ export const EndgameModal: React.FC<EndgameModalProps> = ({
         </div>
 
         <div className="mt-5 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onOpenChronicle}
+            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/45 bg-cyan-500/15 text-xs font-extrabold text-cyan-200 hover:bg-cyan-500/25"
+          >
+            <FileBarChart2 className="h-4 w-4" /> View Executive Post-Mortem &amp; Replay
+          </button>
           {won && (
             <button
               type="button"

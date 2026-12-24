@@ -1,0 +1,34 @@
+{
+  "packVersion": 1,
+  "id": "arctic_ai_supercycle",
+  "name": "Arctic AI Supercycle",
+  "author": "Wafer State Studio",
+  "description": "Start in the Northern Hydro Grid at 7nm with aggressive Cost Leader and Leading-Edge Pursuer rivals racing through an AI surge.",
+  "scenario": {
+    "regionId": "northern-hydro",
+    "difficulty": "standard",
+    "seedCode": "MOD-ARCTIC-AI",
+    "startingCashM": 310,
+    "startingTension": 22,
+    "startingNode": "7nm",
+    "quartersLimit": 24
+  },
+  "rivalDoctrines": {
+    "formosa_foundry": "Leading-Edge Pursuer",
+    "kestrel_silicon": "Cost Leader",
+    "byteforge_fab": "Aggressive Acquirer",
+    "vanguard_litho": "Vertical Monopolist"
+  },
+  "customFabipedia": [
+    {
+      "id": "mod_arctic_free_cooling",
+      "tab": "silicon_supply",
+      "title": "Arctic Free-Air Economizers",
+      "nickname": "Nature's Mega Fan",
+      "analogy": "Cracking open a winter window instead of running an air conditioner—sub-zero outside air chills giant fab water loops almost for free.",
+      "howItWorks": "Sub-arctic fabs route warm process water through outdoor air-to-liquid heat exchangers, cutting chiller electricity by 35-50% for most of the year.",
+      "gameRule": "In the Arctic AI Supercycle scenario, starting in Northern Hydro at 7nm frees early capital for GPU SKUs and rival M&A.",
+      "didYouKnow": "Waste heat from modern Nordic semiconductor and datacenter campuses is increasingly piped into municipal district heating networks."
+    }
+  ]
+}

@@ -32,7 +32,7 @@ import {
 describe('Milestone 3: Living Mega-Corps, Espionage, M&A, Defense & Space', () => {
   it('runs AI corp turn loops, generates dynamic deals, and executes stakes/takeovers cleanly', () => {
     let s = createInitialState({ regionId: 'pacific-island', seed: 303 });
-    expect(s.corps.length).toBe(10);
+    expect(s.corps.length).toBe(11);
 
     // Advance 2 quarters to trigger corp simulation & quarterly deals
     s = advanceQuarter(s);
@@ -208,8 +208,8 @@ describe('Milestone 4: Characters, Scientists, GPU Die-Binning, Supply Chain, Lo
     expect(hush.state.auditHeat).toBeLessThan(deal.state.auditHeat);
   });
 
-  it('links every new tech, corp, op, compute class, material, backroom deal, and character to valid Fabipedia entries (56 total)', () => {
-    expect(FABIPEDIA_ENTRIES.length).toBe(56);
+  it('links every new tech, corp, op, compute class, material, backroom deal, and character to valid Fabipedia entries (68 total)', () => {
+    expect(FABIPEDIA_ENTRIES.length).toBe(68);
     const s = createInitialState({ regionId: 'pacific-island', seed: 909 });
     for (const t of TECH_TREE) expect(FABIPEDIA_BY_ID[t.fabipediaId]).toBeDefined();
     for (const c of s.corps) expect(FABIPEDIA_BY_ID[c.fabipediaId]).toBeDefined();
