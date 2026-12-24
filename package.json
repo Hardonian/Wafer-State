@@ -1,0 +1,32 @@
+{
+  "name": "wafer-state",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Wafer State — Top-down semiconductor fabrication & geopolitical strategy tycoon.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "soak": "vitest run src/sim/__tests__/soak.test.ts",
+    "cap:sync": "npx cap sync android",
+    "tauri:build": "npx tauri build"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.5.0",
+    "tailwindcss": "^4.1.7",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.4"
+  }
+}
