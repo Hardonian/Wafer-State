@@ -1,25 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, BookOpen, Box, Camera, Grid2x2 } from 'lucide-react';
+import { Award, BookOpen, Box, Camera, Flame, Grid2x2 } from 'lucide-react';
 import { sfx } from './audio/sfx';
 import { FABIPEDIA_BY_ID } from './data/fabipedia';
 import { Campus2D } from './render/Campus2D';
-import { Campus3D, type CameraPreset } from './render/Campus3D';
+import { Campus3D, type CameraPreset } from './render3d/Campus3D';
 import { ACHIEVEMENT_BY_ID } from './sim/achievements';
 import { getAdvisorTip } from './sim/advisor';
+import { executeBackroomDeal } from './sim/backroom';
 import { BUILDING_LIST } from './sim/buildings';
 import type { ChallengeModeId } from './sim/challenges';
+import { interactWithCharacter } from './sim/characters';
+import { acceptCorpDeal } from './sim/corps';
+import { launchOrbitalPayload, upgradeDefenseTier } from './sim/defense_space';
 import {
   advanceMultipleQuarters,
   advanceQuarter,
   createInitialState,
   demolishBuilding,
   enableEndlessMode,
+  evaluateCampus,
   placeBuilding,
   researchTech,
   resolveEvent,
   selectActiveNode,
   upgradeBuilding,
 } from './sim/engine';
+import { executeCovertOp } from './sim/espionage';
+import { setTransitLane, upgradeEsdPackaging } from './sim/logistics';
+import { buyCorpStake, defendHostileBid, launchHostileTakeover, sellCorpStake } from './sim/ma';
 import {
   type PersistentProfile,
   deserializeSave,
@@ -28,6 +36,9 @@ import {
   saveToStorage,
   serializeSave,
 } from './sim/save';
+import { assignScientist, recruitScientist, scientistPaperPolicy } from './sim/scientists';
+import { launchNewSku, updateSkuSettings } from './sim/skus';
+import { manageSupplyMaterial } from './sim/supplyChain';
 import type { BuildingType, DifficultyId, GameState, NodeTier, RegionId } from './sim/types';
 import {
   AwardsModal,
@@ -38,6 +49,7 @@ import { AdvisorBar } from './ui/AdvisorBar';
 import { BuildDock } from './ui/BuildDock';
 import { EventModal } from './ui/EventModal';
 import { FabipediaDrawer } from './ui/FabipediaDrawer';
+import { GrandStrategyDrawer, type StrategyTabId } from './ui/GrandStrategyDrawer';
 import { SetupModal } from './ui/SetupModal';
 import { TechTreeModal } from './ui/TechTreeModal';
 import { TelemetrySidebar } from './ui/TelemetrySidebar';
@@ -97,6 +109,9 @@ export const App: React.FC = () => {
   );
 
   const [techOpen, setTechOpen] = useState(false);
+  const [strategyOpen, setStrategyOpen] = useState(false);
+  const [strategyTab, setStrategyTab] = useState<StrategyTabId>('corps');
+  const [thermalOverlay, setThermalOverlay] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [fabFocusId, setFabFocusId] = useState<string | null>(null);
   const [awardsOpen, setAwardsOpen] = useState(false);
@@ -323,7 +338,20 @@ export const App: React.FC = () => {
     });
   }, [state, storage]);
 
-  // Global keyboard shortcuts (Space, 1-0, T, F, M, Esc)
+  const commitReevaluated = useCallback(
+    (rawNext: GameState) => {
+      const ev = evaluateCampus(rawNext);
+      commitState({
+        ...rawNext,
+        grid: ev.updatedGrid,
+        resources: ev.resources,
+        yieldBreakdown: ev.yieldBreakdown,
+      });
+    },
+    [commitState],
+  );
+
+  // Global keyboard shortcuts (Space, 1-0, T, G, F, M, Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -331,6 +359,7 @@ export const App: React.FC = () => {
 
       if (e.key === 'Escape') {
         setTechOpen(false);
+        setStrategyOpen(false);
         setFabOpen(false);
         setAwardsOpen(false);
         setSaveOpen(false);
@@ -341,7 +370,7 @@ export const App: React.FC = () => {
 
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!techOpen && !fabOpen && !awardsOpen && !saveOpen) {
+        if (!techOpen && !strategyOpen && !fabOpen && !awardsOpen && !saveOpen) {
           handleNextQuarter();
         }
         return;
@@ -349,6 +378,8 @@ export const App: React.FC = () => {
       const lower = e.key.toLowerCase();
       if (lower === 't') {
         setTechOpen((o) => !o);
+      } else if (lower === 'g') {
+        setStrategyOpen((o) => !o);
       } else if (lower === 'f') {
         setFabOpen((o) => !o);
       } else if (lower === 'm') {
@@ -371,6 +402,7 @@ export const App: React.FC = () => {
     saveOpen,
     showSetup,
     state.pendingEvent,
+    strategyOpen,
     techOpen,
     toggleAudio,
   ]);
@@ -386,6 +418,11 @@ export const App: React.FC = () => {
         onOpenTech={() => {
           sfx.play('click');
           setTechOpen(true);
+        }}
+        onOpenStrategy={() => {
+          sfx.play('click');
+          setStrategyTab(state.incomingTakeoverBid ? 'corps' : strategyTab);
+          setStrategyOpen(true);
         }}
         onOpenFabipedia={openFabipedia}
         onOpenAwards={() => {
@@ -421,6 +458,7 @@ export const App: React.FC = () => {
               recommendedBuild={advisorTip.recommendedBuild}
               reducedMotion={reducedMotion}
               cameraPreset={cameraPreset}
+              thermalOverlay={thermalOverlay}
               onTileClick={handleTileClick}
             />
           ) : (
@@ -473,6 +511,18 @@ export const App: React.FC = () => {
                   }`}
                 >
                   Top
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setThermalOverlay((v) => !v)}
+                  title="Toggle 3D Thermal Heatmap Shader Overlay"
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                    thermalOverlay
+                      ? 'bg-amber-500/35 text-amber-200'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Flame className="h-3 w-3" /> Heat
                 </button>
                 <div className="mx-0.5 h-4 w-px bg-slate-700" />
               </>
@@ -568,6 +618,171 @@ export const App: React.FC = () => {
         onClose={() => setTechOpen(false)}
         onResearch={handleResearch}
         onOpenFabipedia={openFabipedia}
+      />
+
+      <GrandStrategyDrawer
+        open={strategyOpen}
+        initialTab={strategyTab}
+        state={state}
+        onClose={() => setStrategyOpen(false)}
+        onOpenFabipedia={openFabipedia}
+        onAcceptDeal={(dealId) => {
+          const res = acceptCorpDeal(state, dealId);
+          if (!res.ok) {
+            pushToast('warn', res.error ?? 'Deal failed');
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('build');
+          pushToast('info', 'Corporate pact signed!');
+        }}
+        onBuyStake={(corpId) => {
+          const res = buyCorpStake(state, corpId);
+          if (!res.ok) {
+            pushToast('warn', res.error ?? 'Cannot buy stake');
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('build');
+          if (res.message) pushToast('info', res.message);
+        }}
+        onSellStake={(corpId) => {
+          const res = sellCorpStake(state, corpId);
+          if (!res.ok) return;
+          commitReevaluated(res.state);
+          sfx.play('click');
+        }}
+        onTakeover={(corpId) => {
+          const res = launchHostileTakeover(state, corpId);
+          if (!res.ok) {
+            pushToast('warn', res.error ?? 'Takeover failed');
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('tech');
+          if (res.message) pushToast('achievement', res.message);
+        }}
+        onDefendBid={(defense) => {
+          const res = defendHostileBid(state, defense);
+          if (!res.ok) return;
+          commitReevaluated(res.state);
+          sfx.play('event');
+          if (res.message) pushToast('info', res.message);
+        }}
+        onCovertOp={(opId, targetId) => {
+          const res = executeCovertOp(state, opId, targetId);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play(res.caught ? 'warning' : 'tech');
+          pushToast(res.caught ? 'warn' : 'info', res.message);
+        }}
+        onBackroomDeal={(dealId) => {
+          const res = executeBackroomDeal(state, dealId);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play(res.exposed ? 'warning' : 'event');
+          pushToast(res.exposed ? 'warn' : 'info', res.message);
+        }}
+        onUpgradeDefense={() => {
+          const res = upgradeDefenseTier(state);
+          if (!res.ok) {
+            pushToast('warn', res.error ?? 'Cannot upgrade defense clearance');
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('upgrade');
+          pushToast('info', 'Trusted Foundry defense clearance upgraded!');
+        }}
+        onLaunchOrbital={() => {
+          const res = launchOrbitalPayload(state);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play(res.launched ? 'victory' : 'warning');
+          pushToast(res.launched ? 'achievement' : 'warn', res.message);
+        }}
+        onInteractChar={(charId, action) => {
+          const res = interactWithCharacter(state, charId, action);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('click');
+          pushToast('info', res.message);
+        }}
+        onRecruitScientist={(sciId) => {
+          const res = recruitScientist(state, sciId);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('build');
+          pushToast('info', res.message);
+        }}
+        onAssignScientist={(sciId, assignment) => {
+          const res = assignScientist(state, sciId, assignment);
+          if (!res.ok) return;
+          commitReevaluated(res.state);
+          sfx.play('click');
+        }}
+        onScientistPolicy={(sciId, policy) => {
+          const res = scientistPaperPolicy(state, sciId, policy);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('tech');
+          pushToast('info', res.message);
+        }}
+        onLaunchSku={(opts) => {
+          const res = launchNewSku(state, opts);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('tech');
+          pushToast('achievement', res.message);
+        }}
+        onToggleSkuActive={(skuId, active) => {
+          commitReevaluated(updateSkuSettings(state, skuId, { active }));
+          sfx.play('click');
+        }}
+        onManageMaterial={(matId, action) => {
+          const res = manageSupplyMaterial(state, matId, action);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('build');
+          pushToast('info', res.message);
+        }}
+        onSetTransitLane={(lane) => {
+          commitReevaluated(setTransitLane(state, lane));
+          sfx.play('click');
+        }}
+        onUpgradeEsd={() => {
+          const res = upgradeEsdPackaging(state);
+          if (!res.ok) {
+            pushToast('warn', res.message);
+            return;
+          }
+          commitReevaluated(res.state);
+          sfx.play('upgrade');
+          pushToast('info', res.message);
+        }}
       />
 
       <EventModal

@@ -298,6 +298,64 @@ export const TECH_TREE: TechNodeDefinition[] = [
       marketShareCapBonus: 10,
     },
   },
+
+  // Branch 4: Space & Orbital Era (4 nodes)
+  {
+    id: 'space_leo_sat',
+    branch: 'space',
+    tier: 1,
+    name: 'LEO Satellite Silicon',
+    nickname: 'Orbit Chips',
+    costRd: 42,
+    prerequisites: ['node_14nm'],
+    summary: 'Unlocks the Space Era, orbital skybox telemetry, LEO compute SKUs, and Launch Windows every 4 quarters.',
+    fabipediaId: 'space_leo_constellations',
+    effects: {
+      marketShareCapBonus: 4,
+    },
+  },
+  {
+    id: 'space_rad_hard_comms',
+    branch: 'space',
+    tier: 2,
+    name: 'Rad-Hard Laser Comms',
+    nickname: 'Space Wi-Fi',
+    costRd: 58,
+    prerequisites: ['space_leo_sat'],
+    summary: '+14% Orbital Launch success probability, -6% radiation defects, and stronger Aegis Orbital ties.',
+    fabipediaId: 'space_cosmic_rays',
+    effects: {
+      defectMultiplier: 0.94,
+    },
+  },
+  {
+    id: 'space_microgravity_crystals',
+    branch: 'space',
+    tier: 3,
+    name: 'Microgravity Crystal Growth',
+    nickname: 'Zero-G Ingots',
+    costRd: 84,
+    prerequisites: ['space_rad_hard_comms'],
+    summary: 'Growing silicon boules in orbit removes gravity convection streaks: massive -22% defect density across all fabs!',
+    fabipediaId: 'space_microgravity',
+    effects: {
+      defectMultiplier: 0.78,
+    },
+  },
+  {
+    id: 'space_orbital_datacenter',
+    branch: 'space',
+    tier: 4,
+    name: 'Orbital AI Datacenter',
+    nickname: 'Space Brain',
+    costRd: 110,
+    prerequisites: ['space_microgravity_crystals'],
+    summary: 'Enables Orbital AI Core Launches — launch 2 Cores at >=72% yield to win Space Hegemony Victory!',
+    fabipediaId: 'space_orbital_datacenter',
+    effects: {
+      marketShareCapBonus: 12,
+    },
+  },
 ];
 
 export const TECH_BY_ID: Record<string, TechNodeDefinition> = Object.fromEntries(

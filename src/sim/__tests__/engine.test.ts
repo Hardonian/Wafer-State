@@ -113,8 +113,8 @@ describe('Resource Coupling, Buildings & Tech Tree', () => {
     expect(sw.state.activeNode).toBe('28nm');
   });
 
-  it('links every building, region, tech, and event to a valid Fabipedia entry (28 total)', () => {
-    expect(FABIPEDIA_ENTRIES.length).toBe(28);
+  it('links every building, region, tech, and event to a valid Fabipedia entry (56 total)', () => {
+    expect(FABIPEDIA_ENTRIES.length).toBe(56);
     for (const b of Object.values(BUILDINGS)) {
       expect(FABIPEDIA_BY_ID[b.fabipediaId]).toBeDefined();
     }

@@ -2,9 +2,9 @@ import { computeCampaignScore } from './achievements';
 import { createInitialState, evaluateCampus } from './engine';
 import type { GameState } from './types';
 
-export const SAVE_SCHEMA_VERSION = 2;
-export const STORAGE_KEY_SAVE = 'wafer_state_save_v2';
-export const STORAGE_KEY_PROFILE = 'wafer_state_profile_v2';
+export const SAVE_SCHEMA_VERSION = 3;
+export const STORAGE_KEY_SAVE = 'wafer_state_save_v3';
+export const STORAGE_KEY_PROFILE = 'wafer_state_profile_v3';
 
 export interface DailyLeaderboardEntry {
   dateKey: string;
@@ -198,6 +198,25 @@ export function deserializeSave(
       : baseline.unlockedFabipedia,
     recentFabipediaUnlocks: [],
     visualCues: [],
+    corps: Array.isArray(rawState.corps) ? rawState.corps : baseline.corps,
+    corpDeals: Array.isArray(rawState.corpDeals) ? rawState.corpDeals : [],
+    incomingTakeoverBid: rawState.incomingTakeoverBid ?? null,
+    suspicion: typeof rawState.suspicion === 'number' ? rawState.suspicion : 0,
+    honeytrapQuarters: typeof rawState.honeytrapQuarters === 'number' ? rawState.honeytrapQuarters : 0,
+    opsExecuted: typeof rawState.opsExecuted === 'number' ? rawState.opsExecuted : 0,
+    defenseTier: rawState.defenseTier ?? 0,
+    orbitalLaunches: typeof rawState.orbitalLaunches === 'number' ? rawState.orbitalLaunches : 0,
+    orbitalCoreLaunches: typeof rawState.orbitalCoreLaunches === 'number' ? rawState.orbitalCoreLaunches : 0,
+    launchWindowCountdown: typeof rawState.launchWindowCountdown === 'number' ? rawState.launchWindowCountdown : 0,
+    activeWeather: rawState.activeWeather ?? 'clear',
+    characters: Array.isArray(rawState.characters) ? rawState.characters : baseline.characters,
+    scientists: Array.isArray(rawState.scientists) ? rawState.scientists : baseline.scientists,
+    skus: Array.isArray(rawState.skus) ? rawState.skus : baseline.skus,
+    supplyChain: Array.isArray(rawState.supplyChain) ? rawState.supplyChain : baseline.supplyChain,
+    supplyBottlenecks: Array.isArray(rawState.supplyBottlenecks) ? rawState.supplyBottlenecks : [],
+    logistics: rawState.logistics ?? baseline.logistics,
+    auditHeat: typeof rawState.auditHeat === 'number' ? rawState.auditHeat : 0,
+    nonPoachQuarters: typeof rawState.nonPoachQuarters === 'number' ? rawState.nonPoachQuarters : 0,
   };
 
   // Re-evaluate live physics to ensure zero stale or NaN values

@@ -1,3 +1,11 @@
+import type { CharacterProfile } from './characters';
+import type { CorpDeal, IncomingTakeoverBid, MegaCorpState } from './corps';
+import type { DefenseTier } from './defense_space';
+import type { LogisticsState } from './logistics';
+import type { ScientistProfile } from './scientists';
+import type { ProductSku } from './skus';
+import type { MaterialChannelState } from './supplyChain';
+
 export const GRID_COLS = 8;
 export const GRID_ROWS = 6;
 export const CAMPAIGN_QUARTERS = 40;
@@ -24,7 +32,7 @@ export type BuildingType =
   | 'power_substation'
   | 'trade_embassy';
 
-export type TechBranch = 'litho' | 'physics' | 'geo';
+export type TechBranch = 'litho' | 'physics' | 'geo' | 'space';
 
 export type TileHealth = 'optimal' | 'strained' | 'critical';
 
@@ -183,6 +191,8 @@ export interface QuarterSummary {
 export type GameStatus =
   | 'playing'
   | 'won'
+  | 'won_space'
+  | 'won_takeover'
   | 'lost_bankrupt'
   | 'lost_embargo'
   | 'lost_timeout';
@@ -247,4 +257,27 @@ export interface GameState {
   peakYieldPct: number;
   peakMarketShare: number;
   buildingsConstructed: number;
+
+  // Milestone 3: Living Mega-Corps, Espionage, M&A, Defense & Space Era
+  corps: MegaCorpState[];
+  corpDeals: CorpDeal[];
+  incomingTakeoverBid: IncomingTakeoverBid | null;
+  suspicion: number; // 0..100 espionage heat
+  honeytrapQuarters: number;
+  opsExecuted: number;
+  defenseTier: DefenseTier;
+  orbitalLaunches: number;
+  orbitalCoreLaunches: number;
+  launchWindowCountdown: number; // 0 = open window
+  activeWeather: 'clear' | 'typhoon' | 'quake' | 'brownout';
+
+  // Milestone 4: People, Scientists, SKUs, Supply Chain, Logistics & Backroom
+  characters: CharacterProfile[];
+  scientists: ScientistProfile[];
+  skus: ProductSku[];
+  supplyChain: MaterialChannelState[];
+  supplyBottlenecks: string[];
+  logistics: LogisticsState;
+  auditHeat: number; // 0..100 backroom audit exposure
+  nonPoachQuarters: number;
 }

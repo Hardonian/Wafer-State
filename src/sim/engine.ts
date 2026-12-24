@@ -7,9 +7,28 @@ import {
   formatShareableSeed,
   getDailyChallengeSpec,
 } from './challenges';
+import { createInitialCharacters, stepCharactersQuarter } from './characters';
+import {
+  createInitialCorps,
+  getOwnedCorpBonuses,
+  stepCorporationsQuarter,
+} from './corps';
+import { DEFENSE_TIERS } from './defense_space';
 import { EVENT_BY_ID, GAME_EVENTS } from './events';
+import { TRANSIT_LANES, createInitialLogistics, stepLogisticsQuarter } from './logistics';
 import { nextRngStep, normalizeSeed } from './prng';
 import { REGIONS } from './regions';
+import {
+  createInitialScientists,
+  getScientistAggregates,
+  stepScientistsQuarter,
+} from './scientists';
+import { createStarterSkus, evaluateSkuPortfolio } from './skus';
+import {
+  createInitialSupplyChain,
+  evaluateSupplyChainModifiers,
+  stepSupplyChainQuarter,
+} from './supplyChain';
 import { TECH_BY_ID, canResearchTech } from './techTree';
 import type {
   ActiveEffect,
@@ -182,20 +201,31 @@ export function evaluateCampus(state: GameState): {
   const node = PROCESS_NODES[state.activeNode];
   const tech = getTechAggregate(state.unlockedTechs);
   const eff = getActiveEffectsAggregate(state.activeEffects);
+  const corpBonus = getOwnedCorpBonuses(state.corps ?? []);
+  const sciBonus = getScientistAggregates(state.scientists ?? []);
+  const supplyMod = evaluateSupplyChainModifiers(state.supplyChain ?? []);
+  const defSpec = DEFENSE_TIERS[state.defenseTier ?? 0];
+  const laneSpec = TRANSIT_LANES[state.logistics?.activeLane ?? 'secure_rail'];
+  const esdDefectMult =
+    (state.logistics?.esdCleanroomPackagingTier ?? 1) === 3
+      ? 0.92
+      : (state.logistics?.esdCleanroomPackagingTier ?? 1) === 2
+        ? 0.96
+        : 1.0;
 
   let powerSupplyMW = BASE_GRID_POWER_MW * region.modifiers.powerMultiplier * tech.powerSupplyMultiplier * eff.powerSupplyMultiplier;
   let powerDemandMW = 0;
-  let upwSupplyML = BASE_UPW_ML * region.modifiers.upwMultiplier * tech.upwEfficiencyMultiplier * eff.upwSupplyMultiplier;
+  let upwSupplyML = BASE_UPW_ML * region.modifiers.upwMultiplier * tech.upwEfficiencyMultiplier * eff.upwSupplyMultiplier * corpBonus.upwMult * sciBonus.upwMult;
   let upwDemandML = 0;
-  let coolingCapacity = BASE_COOLING_CAP * region.modifiers.coolingMultiplier * tech.coolingMultiplier * eff.coolingMultiplier;
+  let coolingCapacity = BASE_COOLING_CAP * region.modifiers.coolingMultiplier * tech.coolingMultiplier * eff.coolingMultiplier * sciBonus.coolingMult;
   let thermalLoad = 0;
-  let packagingCapacity = BASE_PACKAGING_CAP * tech.packagingMultiplier;
+  let packagingCapacity = BASE_PACKAGING_CAP * tech.packagingMultiplier * corpBonus.packagingMult * sciBonus.packagingMult;
   let cleanroomScore = BASE_CLEANROOM_SCORE + tech.cleanroomBonus;
   let metrologyCoverage = 0;
   let talentSkill = region.startingTalent + tech.talentBonus;
   let waferStarts = 0;
-  let rdPerQuarter = 3; // baseline engineering drift
-  let upkeepM = 0;
+  let rdPerQuarter = 3 + corpBonus.bonusRdPerQuarter + sciBonus.bonusRd; // baseline engineering drift
+  let upkeepM = sciBonus.salaryM + laneSpec.costPerQuarterM * 0.5 + supplyMod.carryingAndSpotDeltaM;
   let tensionRelief = 0;
   let adjacencyYieldSum = 0;
   let lithoCount = 0;
@@ -286,11 +316,11 @@ export function evaluateCampus(state: GameState): {
       }
       if (def.waferOutput > 0) {
         lithoCount++;
-        waferStarts += def.waferOutput * scale * (1 + adjBonus * 0.65);
+        waferStarts += def.waferOutput * scale * (1 + adjBonus * 0.65) * corpBonus.waferOutputMult;
         adjacencyYieldSum += adjBonus;
       }
       if (def.packagingOutput > 0) {
-        packagingCapacity += def.packagingOutput * scale * (1 + adjBonus * 0.65) * tech.packagingMultiplier;
+        packagingCapacity += def.packagingOutput * scale * (1 + adjBonus * 0.65) * tech.packagingMultiplier * corpBonus.packagingMult * sciBonus.packagingMult;
       }
       if (def.rdOutput > 0) {
         rdPerQuarter += def.rdOutput * scale * (1 + adjBonus * 0.5);
@@ -299,18 +329,26 @@ export function evaluateCampus(state: GameState): {
         tensionRelief += def.tensionRelief * scale * (1 + adjBonus * 0.4);
       }
 
-      upkeepM += def.upkeepM * (1 + (b.level - 1) * 0.52) * region.modifiers.upkeepMultiplier * diff.upkeepMultiplier;
+      upkeepM += def.upkeepM * (1 + (b.level - 1) * 0.52) * region.modifiers.upkeepMultiplier * diff.upkeepMultiplier * corpBonus.upkeepMult;
     }
   }
 
   talentSkill = clamp(talentSkill, 15, 100);
   cleanroomScore = clamp(cleanroomScore, 0, 120);
 
-  // R&D scales with region, talent, tech, difficulty, and active effects
+  // R&D scales with region, talent, tech, difficulty, defense clearance penalty, and active effects
   const talentRdScale = 0.8 + (talentSkill / 100) * 0.45;
   rdPerQuarter = Math.max(
     2,
-    Math.round(rdPerQuarter * talentRdScale * region.modifiers.rdMultiplier * tech.rdMultiplier * eff.rdMultiplier * diff.rdMultiplier),
+    Math.round(
+      rdPerQuarter *
+        talentRdScale *
+        region.modifiers.rdMultiplier *
+        tech.rdMultiplier *
+        eff.rdMultiplier *
+        diff.rdMultiplier *
+        defSpec.commercialRdPenalty,
+    ),
   );
 
   const powerAdequacyRatio = powerDemandMW > 0 ? powerSupplyMW / powerDemandMW : 1.5;
@@ -332,8 +370,13 @@ export function evaluateCampus(state: GameState): {
     talentSkill,
     quartersOnNode: state.nodeQuartersOnCurrent,
     maturityRateMultiplier: 1 + tech.maturityRateBonus,
-    regionDefectMultiplier: region.modifiers.defectDensityMultiplier * diff.defectMultiplier * ironmanDefectMult,
-    techDefectMultiplier: tech.defectMultiplier,
+    regionDefectMultiplier:
+      region.modifiers.defectDensityMultiplier *
+      diff.defectMultiplier *
+      ironmanDefectMult *
+      supplyMod.purityDefectMult *
+      esdDefectMult,
+    techDefectMultiplier: tech.defectMultiplier * corpBonus.defectMult * sciBonus.defectMult,
     eventDefectMultiplier: eff.defectMultiplier,
     adjacencyYieldBonus: avgLithoAdjacency,
   });
@@ -344,11 +387,22 @@ export function evaluateCampus(state: GameState): {
   const packagingRatio = packagingDemand > 0 ? Math.min(1, packagingCapacity / packagingDemand) : 1;
   const shippedUnits = goodWafers * packagingRatio;
 
-  // Geopolitical tariff drag from elevated tension + permanent Ironman tariff pressure
+  // Geopolitical tariff drag from elevated tension + permanent Ironman tariff pressure + Defense Tariff Shield
   const ironmanTariffMult = 1 - (challengeSpec.permanentTariffPenalty ?? 0);
-  const tensionDrag =
-    (state.tension > 45 ? Math.max(0.55, 1 - ((state.tension - 45) / 55) * 0.42) : 1.0) *
-    ironmanTariffMult;
+  const rawTensionDrag =
+    state.tension > 45 ? Math.max(0.55, 1 - ((state.tension - 45) / 55) * 0.42) : 1.0;
+  const tensionDrag = Math.min(1.08, rawTensionDrag + defSpec.tariffShieldBonus) * ironmanTariffMult;
+
+  // SKU die-binning bonus revenue (gentle when starter-only, scales when player designs GPUs/CPUs/Space SKUs)
+  const skuEval = evaluateSkuPortfolio(
+    state.skus ?? [],
+    yieldBreakdown.effectiveDefectDensity,
+    shippedUnits,
+    state.quarter,
+    sciBonus.gpuRevenueMult,
+    supplyMod.hbmAvailable,
+  );
+  const extraSkuRevM = Math.max(0, skuEval.bonusRevenueM - 6);
 
   // Revenue calculation
   const waferRevenueM =
@@ -358,30 +412,37 @@ export function evaluateCampus(state: GameState): {
     tensionDrag *
     region.modifiers.marketAccessBonus *
     diff.revenueMultiplier *
-    eff.revenueMultiplier;
+    eff.revenueMultiplier *
+    corpBonus.revenueMult;
 
-  const revenueM = Math.max(0, waferRevenueM + Math.max(0, eff.cashPerQuarterM));
+  const defenseRevM = defSpec.quarterlyContractM + corpBonus.defenseCashPerQuarter;
+  const revenueM = Math.max(0, waferRevenueM + defenseRevM + extraSkuRevM + Math.max(0, eff.cashPerQuarterM));
   const netCashM = revenueM - upkeepM + Math.min(0, eff.cashPerQuarterM);
 
   // Market share equilibrium dynamics
   const targetMarketShare = clamp(
     (shippedUnits * 0.92 * node.marketDemandWeight * region.modifiers.marketAccessBonus +
-      tech.marketShareCapBonus) *
+      tech.marketShareCapBonus +
+      corpBonus.marketShareCapBonus) *
       (yieldBreakdown.yieldPct >= 65 ? 1.0 : 0.72) *
       tensionDrag,
     2,
     88,
   );
-  const marketShareDelta = (targetMarketShare - state.marketShare) * 0.17;
+  const marketShareDelta =
+    (targetMarketShare - state.marketShare) * 0.17 +
+    laneSpec.speedBonusShare * 0.3 +
+    skuEval.benchmarkShareBonus;
 
-  // Tension growth: higher market share & leading-edge nodes attract geopolitical heat
+  // Tension growth: higher market share, leading-edge nodes & defense contracts attract geopolitical heat
   const prominenceHeat =
     (state.marketShare > 18 ? (state.marketShare - 18) * 0.05 : 0) +
     (node.order >= 3 ? 0.65 : 0.15);
   const tensionDelta =
     (region.modifiers.tensionGrowthPerQuarter + prominenceHeat) * diff.tensionGrowthMultiplier +
     tech.tensionPerQuarterDelta +
-    eff.tensionPerQuarter -
+    eff.tensionPerQuarter +
+    defSpec.tensionDriftDelta -
     tensionRelief;
 
   // Assign per-tile health status for 3D visual halos & sparks
@@ -644,6 +705,29 @@ export function createInitialState(options: CreateGameOptions): GameState {
     peakYieldPct: 0,
     peakMarketShare: region.startingMarketShare,
     buildingsConstructed: 0,
+
+    // Milestone 3: Corps, Espionage, M&A, Defense & Space
+    corps: createInitialCorps(),
+    corpDeals: [],
+    incomingTakeoverBid: null,
+    suspicion: 0,
+    honeytrapQuarters: 0,
+    opsExecuted: 0,
+    defenseTier: 0,
+    orbitalLaunches: 0,
+    orbitalCoreLaunches: 0,
+    launchWindowCountdown: 0,
+    activeWeather: 'clear',
+
+    // Milestone 4: People, Scientists, SKUs, Supply Chain, Logistics & Backroom
+    characters: createInitialCharacters(),
+    scientists: createInitialScientists(),
+    skus: createStarterSkus(0.22),
+    supplyChain: createInitialSupplyChain(),
+    supplyBottlenecks: [],
+    logistics: createInitialLogistics(),
+    auditHeat: 0,
+    nonPoachQuarters: 0,
   };
 
   const evaluated = evaluateCampus(baseState);
@@ -1020,7 +1104,7 @@ function checkVictoryOrDefeat(state: GameState): GameState['status'] {
   // Check bankruptcy
   if (state.cashM < diff.bankruptcyFloorM) return 'lost_bankrupt';
 
-  // Check Victory (2nm or 1.4nm at >=75% yield & >=35% share)
+  // Check Commercial Victory (2nm or 1.4nm at >=75% yield & >=35% share)
   const isVictoryNode = (VICTORY_TARGET.requiredNodes as readonly string[]).includes(
     state.activeNode,
   );
@@ -1031,6 +1115,27 @@ function checkVictoryOrDefeat(state: GameState): GameState['status'] {
     state.marketShare >= VICTORY_TARGET.minMarketShare
   ) {
     return 'won';
+  }
+
+  // Check Corporate Takeover Dominance Victory (3+ corps acquired incl. >=1 Foundry & >=30% share)
+  const corpBonus = getOwnedCorpBonuses(state.corps ?? []);
+  if (
+    !state.endlessMode &&
+    corpBonus.ownedCount >= 3 &&
+    corpBonus.ownedFoundryCount >= 1 &&
+    state.marketShare >= 30
+  ) {
+    return 'won_takeover';
+  }
+
+  // Check Space Hegemony Victory (2+ Orbital AI Core launches at >=72% yield)
+  if (
+    !state.endlessMode &&
+    state.unlockedTechs.includes('space_orbital_datacenter') &&
+    state.orbitalCoreLaunches >= 2 &&
+    state.yieldBreakdown.yieldPct >= 72
+  ) {
+    return 'won_space';
   }
 
   // Check 40-quarter campaign end
@@ -1090,12 +1195,56 @@ export function advanceQuarter(state: GameState): GameState {
   const res = evalNow.resources;
   const yld = evalNow.yieldBreakdown;
 
-  // 2. Apply quarter cashflow, R&D, share, tension
-  const nextCashM = Number((state.cashM + res.netCashM).toFixed(1));
+  // 2. Step Milestone 3 & 4 deterministic subsystems (Corps, Supply, Logistics, Scientists, Characters)
+  let rngCursor = state.rngState;
+  const corpStep = stepCorporationsQuarter(
+    state.corps,
+    rngCursor,
+    state.quarter + 1,
+    state.cashM + res.netCashM,
+    state.marketShare,
+    state.tension,
+    state.incomingTakeoverBid,
+  );
+  rngCursor = corpStep.nextRngState;
+
+  const supplyStep = stepSupplyChainQuarter(state.supplyChain, rngCursor, state.tension);
+  rngCursor = supplyStep.nextRngState;
+  const supplyModNext = evaluateSupplyChainModifiers(supplyStep.nextMaterials);
+
+  const logStep = stepLogisticsQuarter(state.logistics, rngCursor, state.tension);
+  rngCursor = logStep.nextRngState;
+
+  const sciStep = stepScientistsQuarter(state.scientists, rngCursor, state.nonPoachQuarters > 0);
+  rngCursor = sciStep.nextRngState;
+
+  const charStep = stepCharactersQuarter(state.characters, rngCursor, state.auditHeat);
+  rngCursor = charStep.nextRngState;
+
+  const whistlePenaltyM = charStep.whistleblowerTriggered ? 24 : 0;
+  const whistleTension = charStep.whistleblowerTriggered ? 8 : 0;
+
+  const skuStep = evaluateSkuPortfolio(
+    state.skus,
+    yld.effectiveDefectDensity,
+    res.shippedUnits,
+    state.quarter + 1,
+    getScientistAggregates(sciStep.nextScientists).gpuRevenueMult,
+    supplyModNext.hbmAvailable,
+  );
+
+  // Apply quarter cashflow (+ dividends - logistics penalty - whistleblower fine), R&D, share, tension
+  const adjustedRevDelta = res.netCashM * logStep.revenuePenaltyMult + corpStep.dividendsM - whistlePenaltyM;
+  const nextCashM = Number((state.cashM + adjustedRevDelta).toFixed(1));
   const nextRd = Number((state.rdPoints + res.rdPerQuarter).toFixed(1));
-  const nextTension = Number(clamp(state.tension + res.tensionDelta, 0, 100).toFixed(1));
+  const nextTension = Number(clamp(state.tension + res.tensionDelta + whistleTension, 0, 100).toFixed(1));
   const nextShare = Number(clamp(state.marketShare + res.marketShareDelta, 1, 95).toFixed(1));
   const nextQuarter = state.quarter + 1;
+  const nextSuspicion = clamp(state.suspicion - (state.honeytrapQuarters > 0 ? 8 : 4), 0, 100);
+  const nextAuditHeat = clamp(state.auditHeat - 4, 0, 100);
+  const nextLaunchCountdown = state.unlockedTechs.includes('space_leo_sat')
+    ? Math.max(0, state.launchWindowCountdown - 1)
+    : 0;
 
   // 3. Tick active & delayed effects
   const nextEffects: ActiveEffect[] = [];
@@ -1159,6 +1308,7 @@ export function advanceQuarter(state: GameState): GameState {
   // 5. Roll deterministic event check
   const draftBeforeEvent: GameState = {
     ...state,
+    rngState: rngCursor,
     quarter: nextQuarter,
     cashM: nextCashM,
     rdPoints: nextRd,
@@ -1170,11 +1320,34 @@ export function advanceQuarter(state: GameState): GameState {
     totalRevenueM: Number((state.totalRevenueM + res.revenueM).toFixed(1)),
     peakYieldPct: Math.max(state.peakYieldPct, yld.yieldPct),
     peakMarketShare: Math.max(state.peakMarketShare, nextShare),
+    corps: corpStep.nextCorps,
+    corpDeals: corpStep.nextDeals,
+    incomingTakeoverBid: corpStep.incomingBid,
+    suspicion: nextSuspicion,
+    honeytrapQuarters: Math.max(0, state.honeytrapQuarters - 1),
+    launchWindowCountdown: nextLaunchCountdown,
+    characters: charStep.nextCharacters,
+    scientists: sciStep.nextScientists,
+    skus: skuStep.updatedSkus,
+    supplyChain: supplyStep.nextMaterials,
+    supplyBottlenecks: supplyModNext.bottlenecks,
+    logistics: logStep.nextLogistics,
+    auditHeat: nextAuditHeat,
+    nonPoachQuarters: Math.max(0, state.nonPoachQuarters - 1),
   };
 
   const evDraw = maybeDrawEvent(draftBeforeEvent);
   const triggeredEventId = evDraw.eventId;
   const triggeredEvent = triggeredEventId ? EVENT_BY_ID[triggeredEventId] : undefined;
+
+  const activeWeather: GameState['activeWeather'] =
+    triggeredEventId === 'super_typhoon'
+      ? 'typhoon'
+      : triggeredEventId === 'seismic_tremor'
+        ? 'quake'
+        : triggeredEventId === 'grid_brownout' || res.powerSupplyMW < res.powerDemandMW
+          ? 'brownout'
+          : 'clear';
 
   const unlockCandidates: string[] = [];
   if (triggeredEvent) unlockCandidates.push(triggeredEvent.fabipediaId);
@@ -1188,6 +1361,7 @@ export function advanceQuarter(state: GameState): GameState {
   const postDraft: GameState = {
     ...draftBeforeEvent,
     rngState: evDraw.nextRngState,
+    activeWeather,
     pendingEvent: triggeredEventId
       ? { eventId: triggeredEventId, quarter: nextQuarter }
       : null,

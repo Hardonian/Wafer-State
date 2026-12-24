@@ -30,6 +30,12 @@ const BRANCH_META: { id: TechBranch; title: string; subtitle: string; accent: st
     subtitle: 'Subsidies, microgrids & embargo shields',
     accent: 'text-emerald-300 border-emerald-400/35',
   },
+  {
+    id: 'space',
+    title: 'Space & Orbital Era',
+    subtitle: 'LEO silicon, zero-G crystals & Orbital AI',
+    accent: 'text-sky-300 border-sky-400/40',
+  },
 ];
 
 export const TechTreeModal: React.FC<TechTreeModalProps> = ({
@@ -43,7 +49,7 @@ export const TechTreeModal: React.FC<TechTreeModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md sm:p-5">
-      <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col rounded-2xl border border-cyan-400/35 bg-[#0b1322] shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-6xl flex-col rounded-2xl border border-cyan-400/35 bg-[#0b1322] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-6">
           <div>
@@ -67,8 +73,8 @@ export const TechTreeModal: React.FC<TechTreeModalProps> = ({
           </button>
         </div>
 
-        {/* 3 Branches */}
-        <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-4 lg:grid-cols-3 sm:p-5">
+        {/* 4 Branches */}
+        <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-4 md:grid-cols-2 xl:grid-cols-4 sm:p-5">
           {BRANCH_META.map((br) => {
             const nodes = TECH_TREE.filter((t) => t.branch === br.id);
             return (

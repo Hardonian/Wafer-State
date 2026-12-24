@@ -304,26 +304,35 @@ export const EndgameModal: React.FC<EndgameModalProps> = ({
   onPlayAgain,
 }) => {
   if (state.status === 'playing') return null;
-  const won = state.status === 'won';
+  const won =
+    state.status === 'won' || state.status === 'won_space' || state.status === 'won_takeover';
   const score = computeCampaignScore(state);
 
   const title =
-    state.status === 'won'
-      ? 'SILICON HEGEMONY ACHIEVED'
-      : state.status === 'lost_embargo'
-        ? 'TOTAL GEOPOLITICAL EMBARGO'
-        : state.status === 'lost_bankrupt'
-          ? 'CAMPUS INSOLVENCY'
-          : '40-QUARTER TERM COMPLETE';
+    state.status === 'won_space'
+      ? 'SPACE HEGEMONY ACHIEVED'
+      : state.status === 'won_takeover'
+        ? 'CORPORATE MONOPOLY VICTORY'
+        : state.status === 'won'
+          ? 'SILICON HEGEMONY ACHIEVED'
+          : state.status === 'lost_embargo'
+            ? 'TOTAL GEOPOLITICAL EMBARGO'
+            : state.status === 'lost_bankrupt'
+              ? 'CAMPUS INSOLVENCY'
+              : '40-QUARTER TERM COMPLETE';
 
   const subtitle =
-    state.status === 'won'
-      ? `Your megafab reached ${state.activeNode} at ${state.yieldBreakdown.yieldPct.toFixed(1)}% yield and ${state.marketShare.toFixed(1)}% global market share by Quarter ${state.quarter}!`
-      : state.status === 'lost_embargo'
-        ? 'Geopolitical tension reached 100. Export licenses were frozen and cleanroom supply lanes closed.'
-        : state.status === 'lost_bankrupt'
-          ? 'Cleanroom upkeep outpaced wafer shipments and creditors halted campus operations.'
-          : `40 quarters elapsed on ${state.activeNode} (${state.yieldBreakdown.yieldPct.toFixed(1)}% yield, ${state.marketShare.toFixed(1)}% share).`;
+    state.status === 'won_space'
+      ? `Your Orbital AI Datacenter constellation is live in Low-Earth Orbit at ${state.yieldBreakdown.yieldPct.toFixed(1)}% wafer yield by Quarter ${state.quarter}!`
+      : state.status === 'won_takeover'
+        ? `Through strategic M&A and vertical integration, you unified the global semiconductor supply chain at ${state.marketShare.toFixed(1)}% market share!`
+        : state.status === 'won'
+          ? `Your megafab reached ${state.activeNode} at ${state.yieldBreakdown.yieldPct.toFixed(1)}% yield and ${state.marketShare.toFixed(1)}% global market share by Quarter ${state.quarter}!`
+          : state.status === 'lost_embargo'
+            ? 'Geopolitical tension reached 100. Export licenses were frozen and cleanroom supply lanes closed.'
+            : state.status === 'lost_bankrupt'
+              ? 'Cleanroom upkeep outpaced wafer shipments and creditors halted campus operations.'
+              : `40 quarters elapsed on ${state.activeNode} (${state.yieldBreakdown.yieldPct.toFixed(1)}% yield, ${state.marketShare.toFixed(1)}% share).`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md">

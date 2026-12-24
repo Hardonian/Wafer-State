@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Award,
   BookOpen,
+  Building2,
   Cpu,
   FlaskConical,
   PanelRight,
@@ -21,6 +22,7 @@ interface TopHudProps {
   sidebarOpen: boolean;
   onSelectNode: (node: NodeTier) => void;
   onOpenTech: () => void;
+  onOpenStrategy: () => void;
   onOpenFabipedia: (entryId?: string) => void;
   onOpenAwards: () => void;
   onOpenSaveMenu: () => void;
@@ -34,6 +36,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   sidebarOpen,
   onSelectNode,
   onOpenTech,
+  onOpenStrategy,
   onOpenFabipedia,
   onOpenAwards,
   onOpenSaveMenu,
@@ -232,6 +235,21 @@ export const TopHud: React.FC<TopHudProps> = ({
 
       {/* Action Buttons (>=44px friendly height) */}
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onOpenStrategy}
+          title="Open Grand Strategy (Corps, People, SKUs, Supply, Covert Ops, Defense & Space) — Shortcut: G"
+          className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-400/45 bg-amber-500/15 px-2.5 text-xs font-bold text-amber-100 transition hover:bg-amber-500/25"
+        >
+          <Building2 className="h-3.5 w-3.5 text-amber-300" />
+          <span className="hidden sm:inline">Empire</span>
+          {(state.incomingTakeoverBid || state.corpDeals.length > 0) && (
+            <span className="rounded-full bg-amber-400 px-1.5 py-0.2 font-mono text-[10px] font-extrabold text-slate-950">
+              {state.incomingTakeoverBid ? '!' : state.corpDeals.length}
+            </span>
+          )}
+        </button>
+
         <button
           type="button"
           onClick={onOpenTech}

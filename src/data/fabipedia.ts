@@ -1,4 +1,10 @@
-export type FabipediaTab = 'buildings' | 'tech' | 'regions' | 'events';
+export type FabipediaTab =
+  | 'buildings'
+  | 'tech'
+  | 'regions'
+  | 'events'
+  | 'corps_space'
+  | 'silicon_supply';
 
 export interface FabipediaEntry {
   id: string;
@@ -16,6 +22,8 @@ export const FABIPEDIA_TABS: { id: FabipediaTab; label: string }[] = [
   { id: 'tech', label: 'Tech & Physics' },
   { id: 'regions', label: 'Regions & Trade' },
   { id: 'events', label: 'Events & History' },
+  { id: 'corps_space', label: 'Corps, Defense & Space' },
+  { id: 'silicon_supply', label: 'Silicon, Supply & Shadow' },
 ];
 
 export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
@@ -417,6 +425,402 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
       'Photoresist and Cleanroom Excursion events reward proactive maintenance with cleaner post-purge yield bonuses, while deferring repairs spikes defects.',
     didYouKnow:
       'Wafer defect maps often reveal the culprit at a glance: a spiral pattern points to a spin-coater nozzle, while an outer-ring halo often hints at a plasma etch edge-ring wear issue.',
+  },
+
+  // ==================== CORPS, DEFENSE & SPACE (14) ====================
+  {
+    id: 'corp_foundry_ecosystem',
+    tab: 'corps_space',
+    title: 'Foundry vs. Fabless Ecosystem',
+    nickname: 'Chefs vs. Recipe Designers',
+    analogy:
+      'Fabless AI designers draw brilliant blueprints (recipes), while pure-play foundries operate the multi-billion-dollar kitchens that actually bake the silicon.',
+    howItWorks:
+      'Splitting chip design from physical fabrication lets cloud and AI architects focus on transistor logic while foundries pool orders across dozens of clients to keep massive 24/7 cleanrooms fully utilized.',
+    gameRule:
+      'Sign quarterly rush orders, co-funded R&D pacts, and cross-licenses with AI buyers and partner foundries to boost cash, R&D, and attitude.',
+    didYouKnow:
+      'The pure-play foundry business model pioneered in the late 1980s enabled hundreds of innovative chip startups to launch flagship silicon without spending $15 billion on a factory first.',
+  },
+  {
+    id: 'corp_optics_monopoly',
+    tab: 'corps_space',
+    title: 'Precision Optics Bottlenecks',
+    nickname: 'The World’s Flattest Mirrors',
+    analogy:
+      'If only one master watchmaker on Earth can grind the tiniest jewel gear, every clockmaker waits politely in line for their turn.',
+    howItWorks:
+      'Extreme-ultraviolet lithography relies on multi-layer molybdenum-silicon Bragg mirrors polished to sub-atomic smoothness by specialized optical houses with decades of proprietary metrology.',
+    gameRule:
+      'Buying a 30%+ minority stake in Vanguard Litho unlocks a Supplier Priority Lock (-8% defect density); full acquisition grants -14% defects & +12 R&D/quarter.',
+    didYouKnow:
+      'Each EUV scanner contains over 100,000 precision parts shipped in multiple jumbo cargo jets and takes weeks of calibrated laser alignment inside the cleanroom to commission.',
+  },
+  {
+    id: 'corp_espionage',
+    tab: 'corps_space',
+    title: 'Industrial Espionage & IP Theft',
+    nickname: 'Stealing the Secret Sauce',
+    analogy:
+      'Sneaking a camera into a rival bakery’s oven room to copy exact temperatures and baking times—risky, fast, and explosive if caught.',
+    howItWorks:
+      'In chipmaking, the real competitive moat lives in thousands of process recipe parameters (etch times, gas mixes, reticle OPC corrections). Unauthorized exfiltration triggers criminal trade-secret prosecutions and export bans.',
+    gameRule:
+      'Covert Ops let you headhunt architects, run blueprint recon, leak defect reports, or sabotage calibration—raising Suspicion (0–100). Detection triggers fines, hostility, and Tension spikes.',
+    didYouKnow:
+      'Modern cleanrooms use air-gapped recipe networks, zero-USB tool ports, and watermarked wafer test structures to trace leaked lithography layouts back to the exact workstation.',
+  },
+  {
+    id: 'corp_counter_intel',
+    tab: 'corps_space',
+    title: 'Counter-Intel Honeytraps',
+    nickname: 'Decoy Blueprints',
+    analogy:
+      'Leaving a fake treasure map on the table with slightly wrong compass numbers so any intruder reveals themselves the moment they follow it.',
+    howItWorks:
+      'Security teams embed subtly altered canary files and synthetic defect logs inside tiered access zones, catching unauthorized queries before real 2nm recipes leave the building.',
+    gameRule:
+      'Running Counter-Intel Honeytrap carries zero detection risk, cools Suspicion by -16, grants +10 R&D defense insight, and doubles quarterly suspicion decay for 4 quarters.',
+    didYouKnow:
+      'Hardware "canary" circuits—tiny unused logic signatures etched in wafer scribe lines—allow forensic labs to prove chip IP ownership under an electron microscope.',
+  },
+  {
+    id: 'corp_antitrust_ma',
+    tab: 'corps_space',
+    title: 'Antitrust & Semiconductor M&A',
+    nickname: 'Buying the Competition',
+    analogy:
+      'Acquiring a rival bakery gives you their ovens overnight—until city regulators step in to make sure bread prices stay fair.',
+    howItWorks:
+      'Cross-border semiconductor mergers require antitrust clearance from multiple national trade commissions; distressed targets trade at lower valuations, while hostile bids demand steep shareholder premiums.',
+    gameRule:
+      'Buy 15% minority stakes for quarterly dividends, depress valuations with PR leaks, or acquire 3+ corps (incl. 1 Foundry) at >=30% market share to win Corporate Takeover Dominance!',
+    didYouKnow:
+      'Several multi-billion-dollar semiconductor mergers over the past decade collapsed solely because a single major trading bloc withheld antitrust clearance past the deal deadline.',
+  },
+  {
+    id: 'corp_poison_pill',
+    tab: 'corps_space',
+    title: 'Poison Pill & Sovereign Veto',
+    nickname: 'Anti-Raider Shields',
+    analogy:
+      'A Poison Pill floods the boardroom with extra voting tickets so a hostile raider can’t buy a majority; a Sovereign Veto calls the national referee to blow the whistle.',
+    howItWorks:
+      'Shareholder rights plans (Poison Pills) let existing owners buy discounted shares to dilute hostile bidders, while national security investment review panels can block foreign takeovers of strategic fabs.',
+    gameRule:
+      'If a Hostile Bidder raids your foundry when cash dips low, trigger a Poison Pill (cash + brief dilution) or invoke a Sovereign Veto (free cash, +10 Tension).',
+    didYouKnow:
+      'Strategic chip foundries are frequently classified as critical national infrastructure alongside power grids and defense aerospace, giving host governments broad merger veto powers.',
+  },
+  {
+    id: 'corp_vertical_integration',
+    tab: 'corps_space',
+    title: 'Vertical Supply Integration',
+    nickname: 'Owning the Farm & Kitchen',
+    analogy:
+      'Instead of hoping flour and butter arrive on time during a storm, you buy the wheat mill and dairy farm yourself.',
+    howItWorks:
+      'Owning upstream ingot pullers, specialty gas refiners, or packaging substrate lines insulates a megafab from spot-price spikes and guarantees first allocation during global shortages.',
+    gameRule:
+      'Lock 30%+ equity in Optics/Supply corps for Supplier Priority Locks, or invest CapEx in Supply & Logistics to vertically integrate critical materials for zero disruption risk.',
+    didYouKnow:
+      'Even the largest foundries rarely vertically integrate every step because each upstream niche—from neon purification to synthetic quartz—requires decades of specialized chemical engineering.',
+  },
+  {
+    id: 'defense_trusted_foundry',
+    tab: 'corps_space',
+    title: 'Trusted Foundry Clearance',
+    nickname: 'Vault-Cleared Cleanrooms',
+    analogy:
+      'A high-security bank vault built inside a chip factory—guaranteed chain of custody from raw silicon sand to sealed aircraft board.',
+    howItWorks:
+      'Defense accreditation requires background-cleared engineers, tamper-evident mask handling, and verifiable domestic supply chains so critical avionics and satellites contain zero hidden hardware trojans.',
+    gameRule:
+      'Upgrading Trusted Foundry Clearance (Tier 1–3) pays steady high-margin quarterly contracts and adds a Tariff Shield, while slightly slowing commercial R&D and raising rival bloc Tension.',
+    didYouKnow:
+      'Defense chips often remain in production on proven, ruggedized nodes for 15 to 25 years—far longer than the 2-year lifecycle of a flagship consumer smartphone processor.',
+  },
+  {
+    id: 'defense_rad_hard',
+    tab: 'corps_space',
+    title: 'Radiation-Hardened (Rad-Hard) Silicon',
+    nickname: 'Cosmic-Armored Chips',
+    analogy:
+      'Building a submarine hull around every tiny transistor so high-energy space particles bounce off without flipping a 1 into a 0.',
+    howItWorks:
+      'Rad-hard designs use silicon-on-insulator (SOI) substrates, wider guard rings, and triple-modular redundancy (voting across three identical circuits) to survive intense ionizing radiation.',
+    gameRule:
+      'Unlocks high-margin Defense Rad-Hard Processor SKUs and boosts Orbital Launch reliability when paired with Space Era technologies.',
+    didYouKnow:
+      'Deep-space spacecraft often run rad-hard processors with larger, sturdier transistors specifically because bigger electrical charge wells are far harder for cosmic rays to accidentally flip.',
+  },
+  {
+    id: 'space_cosmic_rays',
+    tab: 'corps_space',
+    title: 'Single-Event Upsets (Cosmic Rays)',
+    nickname: 'Space Bit-Flips',
+    analogy:
+      'A subatomic billiard ball flying from a distant supernova smacks into a memory cell and flips a digital switch mid-calculation.',
+    howItWorks:
+      'When high-energy protons or heavy ions pass through silicon, they leave an ionized trail of electrons that can flip SRAM bits (soft error) or trigger destructive latch-up if unprotected.',
+    gameRule:
+      'Researching Rad-Hard Laser Comms trims radiation defect rates (-6%) and raises Orbital Launch mission reliability by +14%.',
+    didYouKnow:
+      'Cosmic-ray bit-flips happen even on Earth—large AI datacenters use error-correcting code (ECC) memory specifically to catch and fix spontaneous cosmic bit-flips every day.',
+  },
+  {
+    id: 'space_leo_constellations',
+    tab: 'corps_space',
+    title: 'LEO Satellite Constellations',
+    nickname: 'Orbiting Silicon Fleets',
+    analogy:
+      'A swarm of toaster-sized flying routers circling just 550 kilometers overhead, beaming laser internet across oceans and poles.',
+    howItWorks:
+      'Low-Earth Orbit (LEO) constellations rely on thousands of compact phased-array beamforming chips and optical inter-satellite laser links engineered for extreme thermal cycling between sunlight and shadow.',
+    gameRule:
+      'Researching LEO Satellite Silicon opens the Space & Orbital Era, activates the orbital starfield skybox in 3D view, and starts recurring 4-quarter Launch Windows.',
+    didYouKnow:
+      'Satellites in Low-Earth Orbit swing between +120 °C in direct sunlight and -100 °C in Earth’s shadow roughly 16 times every single day.',
+  },
+  {
+    id: 'space_microgravity',
+    tab: 'corps_space',
+    title: 'Microgravity Crystal Growth',
+    nickname: 'Zero-G Perfect Ingots',
+    analogy:
+      'On Earth, hot soup swirls in a pot; in weightless orbit, molten silicon sits completely still and freezes into a nearly flawless crystal.',
+    howItWorks:
+      'Gravity-driven thermal convection creates microscopic dopant striations and crystal flaws in terrestrial Czochralski silicon boules. Growing seed crystals in microgravity suppresses convection for ultra-uniform lattices.',
+    gameRule:
+      'Unlocking Microgravity Crystal Growth slashes campus-wide defect density by a massive -22%, making 2nm and 1.4nm High-NA yields dramatically easier to hold.',
+    didYouKnow:
+      'Experiments aboard orbital research stations have demonstrated dramatically more uniform semiconductor and optical fiber crystals when gravity-driven buoyancy currents vanish.',
+  },
+  {
+    id: 'space_launch_windows',
+    tab: 'corps_space',
+    title: 'Orbital Launch Windows & Scrubs',
+    nickname: 'Catching the Orbital Bus',
+    analogy:
+      'Launching a rocket is like throwing a ball onto a moving carousel—you can only throw during the exact window when the target lines up, and high winds can force a pause.',
+    howItWorks:
+      'Orbital plane alignment, upper-atmosphere wind shear, and cryogenic propellant loading dictate strict launch windows. Weather scrubs and sensor checks delay missions to protect billion-dollar payloads.',
+    gameRule:
+      'Launch Windows open every 4 quarters once LEO Silicon is unlocked. Partnering with Aegis Orbital and unlocking Rad-Hard Comms raises mission success up to 97%.',
+    didYouKnow:
+      'Even a tiny valve telemetry anomaly 10 seconds before liftoff automatically triggers a safe pad abort, pushing a launch into the next orbital alignment window.',
+  },
+  {
+    id: 'space_orbital_datacenter',
+    tab: 'corps_space',
+    title: 'Orbital AI Datacenters',
+    nickname: 'Solar-Powered Space Brains',
+    analogy:
+      'Moving giant AI compute racks above the clouds where 24/7 uninterrupted sunlight powers panels and deep space radiates heat away.',
+    howItWorks:
+      'Concept orbital compute nodes pair continuous solar arrays with large infrared thermal-radiator wings and optical laser downlinks, bypassing terrestrial grid and municipal water limits.',
+    gameRule:
+      'Research Orbital AI Datacenter and complete 2 successful Orbital Core Launches at >=72% wafer yield to claim Space Hegemony Victory!',
+    didYouKnow:
+      'In the vacuum of space there is no air for fans to blow—every watt of chip heat must be conducted via liquid loops into giant glowing infrared radiator panels.',
+  },
+
+  // ==================== SILICON, SUPPLY & SHADOW (14) ====================
+  {
+    id: 'm4_characters_diplomacy',
+    tab: 'silicon_supply',
+    title: 'Executive & Ministerial Diplomacy',
+    nickname: 'The People Behind the Silicon',
+    analogy:
+      'Semiconductors run on physics, yet treaties, export permits, and merger approvals still come down to trust and leverage between real decision-makers.',
+    howItWorks:
+      'Foundry CEOs, trade ministers, board fixers, and intelligence chiefs balance industrial jobs, national security, and quarterly earnings—remembering favors and reacting sharply to leaks.',
+    gameRule:
+      'Open the People tab to host summits (+Affinity & +Leverage), cash favors for -10 Tension / bridge cash / R&D, or vet loyalty to prevent whistleblowers.',
+    didYouKnow:
+      'Major semiconductor trade summits routinely bring together heads of state, central bankers, and cleanroom engineers around the same negotiating table.',
+  },
+  {
+    id: 'm4_scientists_rd',
+    tab: 'silicon_supply',
+    title: 'Principal Scientists & Trade Secrets',
+    nickname: 'Star Inventors & Burnout',
+    analogy:
+      'World-class researchers love publishing breakthroughs for fame—locking their work in a secret vault protects your lead, yet makes rivals try even harder to poach them.',
+    howItWorks:
+      'Key breakthroughs in EUV optics, microfluidics, and tensor compilers often hinge on small teams of principal architects. Sustainable pacing and sabbaticals prevent burnout and attrition.',
+    gameRule:
+      'Recruit specialists in People -> Scientists, assign them to Cleanroom, Brain Lab, or Sabbatical, and choose between Publishing Open Papers (+grants/-tension) or Classifying Trade Secrets (+R&D moat).',
+    didYouKnow:
+      'Publishing fundamental physics papers at flagship international chip conferences helps foundries recruit top PhDs even while keeping exact factory manufacturing recipes strictly secret.',
+  },
+  {
+    id: 'm4_gpu_binning',
+    tab: 'silicon_supply',
+    title: 'Die Binning & Core Harvesting',
+    nickname: 'Turning Bruised Apples Into Cider',
+    analogy:
+      'If one tiny bruise lands on an 8-slice apple pie, you don’t throw away the whole pie—you trim the bruised slice and sell a spotless 6-slice pie!',
+    howItWorks:
+      'Because giant AI GPUs (600–800 mm²) suffer high probability of hitting at least one random cleanroom defect under Murphy physics, fabs fuse off defective shader cores and bin chips into Flagship (100%), Pro (85%), Mainstream (65%), and Budget (45%) SKUs.',
+    gameRule:
+      'In Silicon & SKUs, choose node, die area, 3D chiplet layout, and HBM memory—the live Die-Binning Matrix computes exact Flagship/Pro/Mainstream/Budget harvest percentages from your live defect density.',
+    didYouKnow:
+      'Chiplet designs cut one giant die into smaller tiles so a defect only ruins a tiny chiplet instead of the entire processor—multiplying usable silicon per wafer.',
+  },
+  {
+    id: 'm4_sku_lifecycle',
+    tab: 'silicon_supply',
+    title: 'SKU Lifecycles & Benchmark Crowns',
+    nickname: 'Launch Hype to Clearance Bin',
+    analogy:
+      'A flagship sports car commands huge markups in year one, steady sales in year two, and steep discounts once the next model rolls out.',
+    howItWorks:
+      'Hardware products cycle through Launch Hype, Peak Demand, Oversupply, and End-of-Life. Holding the Benchmark Crown lets a foundry charge premium MSRP without losing volume.',
+    gameRule:
+      'Monitor your SKU phases in Silicon & SKUs, adjust MSRP and customer allocation (Cloud/Consumer/Defense/Space), and retire aging lines to avoid cannibalization.',
+    didYouKnow:
+      'Foundries plan new chip architectures 3–4 years ahead of launch so fresh flagship products arrive right as older lines enter oversupply.',
+  },
+  {
+    id: 'm4_hbm_memory',
+    tab: 'silicon_supply',
+    title: 'High-Bandwidth Memory (HBM) Stacks',
+    nickname: 'Turbo Memory Skyscrapers',
+    analogy:
+      'An AI GPU without HBM is like a Formula 1 engine sipping fuel through a coffee straw—stacking memory cubes right next to the GPU opens a 10-lane firehose.',
+    howItWorks:
+      'HBM vertically stacks 8 to 16 ultra-thin DRAM dies connected by thousands of microscopic Through-Silicon Vias (TSVs) and sits millimeters away from the GPU on a silicon interposer.',
+    gameRule:
+      'Datacenter GPUs and AI Tensor Accelerators rely on HBM Stacks in Supply & Logistics. If HBM supplies disrupt without a stockpile, HBM GPU margins drop 35%!',
+    didYouKnow:
+      'A single modern AI accelerator package can hold over 1,000 millimeters of stacked DRAM silicon shaved thinner than half a sheet of paper.',
+  },
+  {
+    id: 'm4_supply_chain',
+    tab: 'silicon_supply',
+    title: 'Upstream Critical Materials',
+    nickname: 'The 8-Ingredient Recipe',
+    analogy:
+      'Building a microchip takes 8 ultra-pure pantry staples—from molten quartz bowls to atomic mirrors—and running out of even one stalls the whole factory.',
+    howItWorks:
+      'Semiconductor purity is measured in "nines": electronic-grade silicon ingots reach 99.9999999% (9N) purity—fewer than one foreign atom per billion silicon atoms.',
+    gameRule:
+      'Manage all 8 material channels in Supply & Logistics: switch suppliers for purity vs. cost, qualify Dual-Sourcing (-65% disruption risk), build Stockpiles, sign Offtake discounts, or Vertically Integrate.',
+    didYouKnow:
+      'The ultra-pure quartz sand used to make crucibles for melting silicon ingots comes from only a handful of geologically rare high-purity mines on Earth.',
+  },
+  {
+    id: 'm4_logistics_lanes',
+    tab: 'silicon_supply',
+    title: 'Air, Ocean & Secure Rail Lanes',
+    nickname: 'Moving Billion-Dollar Cargo',
+    analogy:
+      'Shipping fresh sushi goes by express jet, bulk canned goods go by cargo ship, and armored gold bars ride guarded rail convoys.',
+    howItWorks:
+      'High-value finished AI wafers and GPUs frequently fly in temperature- and shock-monitored air cargo containers, while heavy bulk chemical reagents travel via climate-controlled ocean freight.',
+    gameRule:
+      'Pick your active Transit Lane in Supply & Logistics to trade quarterly freight cost against market-share speed, port-strike exposure, and customs hold risk.',
+    didYouKnow:
+      'A single pallet of completed leading-edge 300mm wafers can easily weigh under 100 kilograms yet carry a finished market value exceeding $10 million.',
+  },
+  {
+    id: 'm4_foup_pods',
+    tab: 'silicon_supply',
+    title: 'FOUP Nitrogen Pods & ESD Shielding',
+    nickname: 'Mini Cleanroom Suitcases',
+    analogy:
+      'Instead of keeping an entire cargo plane spotless, wafers travel inside pressurized miniature cleanroom suitcases filled with dry nitrogen.',
+    howItWorks:
+      'Front Opening Unified Pods (FOUPs) seal 25 wafers against humidity, oxidation, vibration, and electrostatic discharge (ESD) while gliding along overhead factory tracks and inter-fab shuttles.',
+    gameRule:
+      'Upgrading FOUP & ESD Shipping Pods (Tier 1 → 3) permanently lowers transit defect loss across all lanes.',
+    didYouKnow:
+      'A static electricity spark far too tiny for a human fingertip to feel (under 50 volts) can vaporize nanoscale transistor gates inside an unprotected chip.',
+  },
+  {
+    id: 'm4_backroom_deals',
+    tab: 'silicon_supply',
+    title: 'Shadow Diplomacy & Backroom Deals',
+    nickname: 'Off-the-Record Handshakes',
+    analogy:
+      'Shortcuts through dark alleys can save an hour in traffic—unless a patrol car spots you halfway down the block.',
+    howItWorks:
+      'In high-stakes industrial competition, firms face temptations like shell-company routing, quiet subsidy swaps, non-poach understandings, and aggressive benchmark leaks—all carrying severe regulatory exposure.',
+    gameRule:
+      'Execute Backroom Deals for emergency cash, waivers, or rival stock hits while monitoring Audit Exposure (0–100). Crossing 58+ Heat risks an explosive public Hearing!',
+    didYouKnow:
+      'Export compliance agencies use serial-number telemetry, customs manifest analytics, and forensic chip tear-downs to trace diverted shipments back through multi-layer shell distributors.',
+  },
+  {
+    id: 'm4_whistleblower_audits',
+    tab: 'silicon_supply',
+    title: 'Whistleblowers & Audit Tribunals',
+    nickname: 'When the Ledger Leaks',
+    analogy:
+      'Every secret deal adds weight to a glass shelf—and one unhappy insider with a thumb drive can shatter it overnight.',
+    howItWorks:
+      'High audit exposure combined with low executive loyalty invites formal antitrust or export-control subpoenas, resulting in steep fines, license suspensions, and market-share erosion.',
+    gameRule:
+      'Keep Audit Heat below 55 using NDA Hush Settlements, Security Chief favors, and Loyalty Vetting—or stay strictly above-board for zero tribunal risk.',
+    didYouKnow:
+      'Corporate compliance programs in modern fabs often run independent ethics hotlines specifically to resolve quality or export issues internally before they escalate into international sanctions.',
+  },
+  {
+    id: 'm4_silicon_ingots',
+    tab: 'silicon_supply',
+    title: 'Czochralski Silicon Crystal Pulling',
+    nickname: 'Spinning Glass Candy Into Silicon',
+    analogy:
+      'Dipping a tiny crystal seed into glowing molten silicon and slowly pulling it upward while twisting—like drawing a giant 300mm icicle of pure atomic lattice.',
+    howItWorks:
+      'A rotating seed crystal draws a single continuous cylindrical silicon ingot (boule) out of a 1,425 °C quartz crucible, which is then diamond-wire sliced and polished into mirror-flat wafers.',
+    gameRule:
+      'Higher purity silicon ingot suppliers keep baseline defect density lower across every lithography bay.',
+    didYouKnow:
+      'A finished 300mm polished silicon wafer is flatter than any optical telescope mirror of its size—varying by less than a few nanometers across its entire surface.',
+  },
+  {
+    id: 'm4_chiplet_interposers',
+    tab: 'silicon_supply',
+    title: 'Silicon & Glass Interposers',
+    nickname: 'Microscopic Circuit Highways',
+    analogy:
+      'A tiny multi-lane glass expressway sitting directly beneath multiple chiplets so GPU cores and HBM memory talk at blinding speed.',
+    howItWorks:
+      'Organic substrates cannot pack wires densely enough for thousands of parallel HBM lanes, so 2.5D packaging places a finely etched silicon or ultra-flat glass interposer between the dies and the motherboard.',
+    gameRule:
+      'Selecting 2.5D Interposer or 3D Hybrid Chiplet layout in Silicon & SKUs shrinks effective die area, raising Flagship & Pro bin yields.',
+    didYouKnow:
+      'Next-generation glass core substrates resist thermal warping far better than plastic organic boards, allowing much larger multi-GPU AI super-packages.',
+  },
+  {
+    id: 'm4_rma_quality',
+    tab: 'silicon_supply',
+    title: 'Burn-In Testing & RMA Buffers',
+    nickname: 'Stress-Testing Before Shipping',
+    analogy:
+      'Running a new racecar engine hot on a test stand before handing the keys to the customer so weak parts fail at the factory, not on race day.',
+    howItWorks:
+      'Early-life "infant mortality" failures follow a bathtub curve. High-temperature burn-in ovens weed out marginal chips before shipment, reducing costly field returns (RMAs).',
+    gameRule:
+      'Maintaining a healthy RMA/warranty buffer protects SKU margins from surprise recall drag while keeping hyperscaler trust high.',
+    didYouKnow:
+      'Datacenter operators track "silent data corruption" across millions of CPUs—even a 1-in-10,000 flaky transistor can trigger costly fleet-wide hardware recalls.',
+  },
+  {
+    id: 'm4_benchmark_wars',
+    tab: 'silicon_supply',
+    title: 'Benchmark Crowns & Compiler Moats',
+    nickname: 'Software Makes Silicon Sing',
+    analogy:
+      'Even the fastest grand piano sounds clumsy without a great pianist—compilers and tensor kernels unlock the true speed hiding inside raw transistors.',
+    howItWorks:
+      'AI and GPU performance depends equally on hardware transistor density and software compiler stacks that keep thousands of matrix cores fed without waiting on memory.',
+    gameRule:
+      'Recruiting an AI/Tensor Compiler Lead boosts AI GPU & Accelerator revenue and helps clinch the Benchmark Crown (+18% SKU revenue & market share!).',
+    didYouKnow:
+      'A clever compiler update alone can frequently speed up AI inference on the exact same physical GPU chip by 20–40% overnight.',
   },
 ];
 
