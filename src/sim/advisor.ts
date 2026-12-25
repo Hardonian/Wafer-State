@@ -57,26 +57,6 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
   const y = state.yieldBreakdown;
   const spec = PROCESS_NODES[state.activeNode];
 
-  // Turn-1 warm onboarding guidance before the player places their first building
-  if (state.quarter === 1 && state.buildingsConstructed === 0) {
-    const spot =
-      findBestBuildSpot(state, 'cleanroom_hepa') ?? { x: 4, y: 2 };
-    return {
-      id: 'turn1_welcome',
-      severity: 'opportunity',
-      title: 'First Move: Place a Dust Zapper beside your Laser Printer',
-      message:
-        'Welcome, Chief! Your starter Laser Printer is humming, and adding an ISO-1 Cleanroom Core ("Dust Zapper") right next to it scrubs airborne dust for an instant yield jump.',
-      actionHint: 'Click the pulsing emerald tile to place a Dust Zapper, then tap Next Quarter!',
-      fabipediaId: 'bldg_cleanroom_hepa',
-      recommendedBuild: {
-        type: 'cleanroom_hepa',
-        x: spot.x,
-        y: spot.y,
-      },
-    };
-  }
-
   // Critical: Tension near embargo
   if (state.tension >= 75) {
     const spot = findBestBuildSpot(state, 'trade_embassy');
@@ -116,6 +96,26 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
       actionHint: 'Add a UPW Purification Plant ("Chip Spa") or research Closed-Loop Reclaim.',
       fabipediaId: 'bldg_upw_plant',
       recommendedBuild: spot ? { type: 'upw_plant', x: spot.x, y: spot.y } : undefined,
+    };
+  }
+
+  // Turn-1 warm onboarding guidance before the player places their first building (when utilities are healthy)
+  if (state.quarter === 1 && state.buildingsConstructed === 0) {
+    const spot =
+      findBestBuildSpot(state, 'cleanroom_hepa') ?? { x: 4, y: 2 };
+    return {
+      id: 'turn1_welcome',
+      severity: 'opportunity',
+      title: 'First Move: Place a Dust Zapper beside your Laser Printer',
+      message:
+        'Welcome, Chief! Your starter Laser Printer is humming, and adding an ISO-1 Cleanroom Core ("Dust Zapper") right next to it scrubs airborne dust for an instant yield jump.',
+      actionHint: 'Click the pulsing emerald tile to place a Dust Zapper, then tap Next Quarter!',
+      fabipediaId: 'bldg_cleanroom_hepa',
+      recommendedBuild: {
+        type: 'cleanroom_hepa',
+        x: spot.x,
+        y: spot.y,
+      },
     };
   }
 
@@ -216,6 +216,17 @@ export interface GuidedStepStatus {
  * Reveals 1 crisp actionable objective at a time without blocking Veteran players.
  */
 export function getGuidedOnboardingStep(state: GameState): GuidedStepStatus {
+  // Skip beginner Turn-1 onboarding pill when playing advanced late-era Acts (Acts II-V with pre-unlocked tech trees)
+  if (state.unlockedTechs.length >= 4) {
+    return {
+      stepNumber: 4,
+      label: 'Full Grand Strategy active — follow Scenario Objectives & Frontier Tech!',
+      progressText: 'Ready',
+      done: true,
+      ctaTarget: 'empire',
+      fabipediaId: 'm7_brinkmanship_thresholds',
+    };
+  }
   if (state.buildingsConstructed === 0) {
     return {
       stepNumber: 1,

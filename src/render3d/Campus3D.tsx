@@ -15,7 +15,9 @@ import {
   TILE_SIZE,
   applyThermalOverlayToBuilding,
   createBuildingMesh3D,
+  createCleanroomPadTexture,
   createConduitTubeMesh,
+  createRegionLandmarks3D,
   getPadBonusColor,
   getRegionLightingTheme,
   gridToWorld,
@@ -179,9 +181,13 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     steamGroup: THREE.Group;
     weatherGroup: THREE.Group;
     orbitalGroup: THREE.Group;
+    landmarksGroup: THREE.Group;
+    landmarksRegionId: string;
+    shockwavesGroup: THREE.Group;
     freightGroup: THREE.Group;
     ghostGroup: THREE.Group;
     beaconGroup: THREE.Group;
+    hoverReticle: THREE.Mesh;
     selectionRing: THREE.Mesh;
     tileHitMeshes: THREE.Mesh[];
     deckMesh: THREE.Mesh;
@@ -202,6 +208,9 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     freightPulse: { mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; t: number } | null;
     sparks: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[];
     steams: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[];
+    popIns: { mesh: THREE.Object3D; age: number }[];
+    shockwaves: { mesh: THREE.Mesh; age: number }[];
+    knownBuildingKeys: Set<string>;
     rainDrops: THREE.LineSegments | null;
     hoverTile: { x: number; y: number } | null;
     ghostKey: string;
@@ -342,17 +351,22 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     borderLine.position.y = -0.12;
     scene.add(borderLine);
 
-    // Interactive 8x6 build pads
+    // Interactive 8x6 PBR anodized cleanroom build pads with procedural micro-grid textures
+    const padTexEven = createCleanroomPadTexture('#38bdf8');
+    const padTexOdd = createCleanroomPadTexture('#22d3ee');
     const tileHitMeshes: THREE.Mesh[] = [];
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
         const pos = gridToWorld(x, y);
+        const isEven = (x + y) % 2 === 0;
+        const activePadTex = isEven ? padTexEven : padTexOdd;
         const pad = new THREE.Mesh(
           new THREE.BoxGeometry(TILE_SIZE, 0.08, TILE_SIZE),
           new THREE.MeshStandardMaterial({
-            color: (x + y) % 2 === 0 ? 0x16243a : 0x121e31,
-            roughness: 0.42,
-            metalness: 0.45,
+            color: isEven ? 0xdbeafe : 0xbfdbfe,
+            ...(activePadTex ? { map: activePadTex } : {}),
+            roughness: 0.34,
+            metalness: 0.56,
           }),
         );
         pad.position.set(pos.x, -0.01, pos.z);
@@ -390,6 +404,17 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     selectionRing.visible = false;
     scene.add(selectionRing);
 
+    // Crisp glowing hover reticle that tracks the cursor smoothly over pads
+    const hoverReticle = new THREE.Mesh(
+      new THREE.RingGeometry(TILE_SIZE * 0.45, TILE_SIZE * 0.52, 4),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+    );
+    hoverReticle.rotation.x = -Math.PI / 2;
+    hoverReticle.rotation.z = Math.PI / 4;
+    hoverReticle.position.y = 0.055;
+    hoverReticle.visible = false;
+    scene.add(hoverReticle);
+
     const beaconGroup = new THREE.Group();
     const beaconRing = new THREE.Mesh(
       new THREE.RingGeometry(TILE_SIZE * 0.34, TILE_SIZE * 0.46, 24),
@@ -407,32 +432,46 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     beaconGroup.visible = false;
     scene.add(beaconGroup);
 
-    // Space Era Orbital Skybox Starfield + Glowing Orbital Ring (toggled on in Space Era)
+    // Space Era & Lunar Ridge Orbital Skybox Starfield (fog: false!) + Orbiting LEO Satellite
     const orbitalGroup = new THREE.Group();
-    const starPositions = new Float32Array(260 * 3);
-    for (let i = 0; i < 260; i++) {
+    const starPositions = new Float32Array(340 * 3);
+    for (let i = 0; i < 340; i++) {
       const theta = (i * 137.5 * Math.PI) / 180;
-      const phi = 0.2 + ((i * 29) % 100) / 130;
-      const r = 68;
+      const phi = 0.14 + ((i * 29) % 100) / 122;
+      const r = 64 + (i % 5) * 4;
       starPositions[i * 3] = Math.cos(theta) * Math.cos(phi) * r;
-      starPositions[i * 3 + 1] = Math.sin(phi) * r * 0.7 + 12;
+      starPositions[i * 3 + 1] = Math.sin(phi) * r * 0.65 + 8;
       starPositions[i * 3 + 2] = Math.sin(theta) * Math.cos(phi) * r;
     }
     const starGeom = new THREE.BufferGeometry();
     starGeom.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     const stars = new THREE.Points(
       starGeom,
-      new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.55, transparent: true, opacity: 0.85 }),
+      new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.72, transparent: true, opacity: 0.92, fog: false }),
     );
     orbitalGroup.add(stars);
 
     const orbitRing = new THREE.Mesh(
-      new THREE.TorusGeometry(18.5, 0.06, 8, 64),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 }),
+      new THREE.TorusGeometry(18.5, 0.055, 8, 64),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32, fog: false }),
     );
     orbitRing.rotation.x = Math.PI * 0.44;
     orbitRing.position.y = 9.5;
     orbitalGroup.add(orbitRing);
+
+    // Miniature LEO Orbital AI Satellite gliding on the ring
+    const sat = new THREE.Group();
+    const satCore = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.32, 0.42),
+      new THREE.MeshBasicMaterial({ color: 0xe2e8f0, fog: false }),
+    );
+    const satWing = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.04, 0.34),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, fog: false }),
+    );
+    sat.add(satCore, satWing);
+    sat.position.set(18.5, 9.5, 0);
+    orbitalGroup.add(sat);
     orbitalGroup.visible = false;
     scene.add(orbitalGroup);
 
@@ -466,9 +505,21 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     const flowGroup = new THREE.Group();
     const sparksGroup = new THREE.Group();
     const steamGroup = new THREE.Group();
+    const landmarksGroup = new THREE.Group();
+    const shockwavesGroup = new THREE.Group();
     const freightGroup = new THREE.Group();
     const ghostGroup = new THREE.Group();
-    scene.add(conduitsGroup, buildingsGroup, flowGroup, sparksGroup, steamGroup, freightGroup, ghostGroup);
+    scene.add(
+      landmarksGroup,
+      conduitsGroup,
+      buildingsGroup,
+      flowGroup,
+      sparksGroup,
+      steamGroup,
+      shockwavesGroup,
+      freightGroup,
+      ghostGroup,
+    );
 
     const rig: AnimatedRig = { fans: [], lasers: [], crystals: [], dishes: [], wafers: [], halos: [] };
 
@@ -485,9 +536,13 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       steamGroup,
       weatherGroup,
       orbitalGroup,
+      landmarksGroup,
+      landmarksRegionId: '',
+      shockwavesGroup,
       freightGroup,
       ghostGroup,
       beaconGroup,
+      hoverReticle,
       selectionRing,
       tileHitMeshes,
       deckMesh,
@@ -503,6 +558,9 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       freightPulse: null,
       sparks: [],
       steams: [],
+      popIns: [],
+      shockwaves: [],
+      knownBuildingKeys: new Set<string>(),
       rainDrops,
       hoverTile: null,
       ghostKey: '',
@@ -721,11 +779,51 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         ctx3.rainDrops.position.y = -((elapsed * 14) % 8) + 4;
       }
 
-      // Space Era Orbital Skybox rotation
-      const inSpaceEra = st.unlockedTechs.includes('space_leo_sat');
+      // Space Era & Lunar Ridge Orbital Skybox rotation
+      const inSpaceEra =
+        st.unlockedTechs.includes('space_leo_sat') || st.regionId === 'lunar-ridge';
       ctx3.orbitalGroup.visible = inSpaceEra;
       if (inSpaceEra) {
-        ctx3.orbitalGroup.rotation.y += dt * 0.06 * motionScale;
+        ctx3.orbitalGroup.rotation.y += dt * 0.08 * motionScale;
+      }
+
+      // Spring-overshoot placement & upgrade pop-in animations
+      for (let i = ctx3.popIns.length - 1; i >= 0; i--) {
+        const pop = ctx3.popIns[i]!;
+        pop.age += dt;
+        const p = Math.min(1, pop.age / 0.4);
+        const overshoot = p < 1 ? 1 + Math.sin(p * Math.PI) * 0.14 - (1 - p) * 0.6 : 1;
+        pop.mesh.scale.set(1, Math.max(0.25, overshoot), 1);
+        if (p >= 1) ctx3.popIns.splice(i, 1);
+      }
+
+      // Expanding holographic build/upgrade shockwave rings
+      for (let i = ctx3.shockwaves.length - 1; i >= 0; i--) {
+        const sw = ctx3.shockwaves[i]!;
+        sw.age += dt;
+        const p = sw.age / 0.65;
+        if (p >= 1) {
+          ctx3.shockwavesGroup.remove(sw.mesh);
+          sw.mesh.geometry.dispose();
+          (sw.mesh.material as THREE.Material).dispose();
+          ctx3.shockwaves.splice(i, 1);
+          continue;
+        }
+        sw.mesh.scale.setScalar(0.6 + p * 2.6);
+        (sw.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.72;
+      }
+
+      // Smooth 3D hover reticle tracking cursor tile
+      if (ctx3.hoverTile) {
+        const hp = gridToWorld(ctx3.hoverTile.x, ctx3.hoverTile.y);
+        ctx3.hoverReticle.position.set(hp.x, 0.06, hp.z);
+        ctx3.hoverReticle.visible = true;
+        const occupied = Boolean(st.grid[ctx3.hoverTile.y]?.[ctx3.hoverTile.x]?.building);
+        (ctx3.hoverReticle.material as THREE.MeshBasicMaterial).color.setHex(
+          occupied ? 0xfbbf24 : 0x34d399,
+        );
+      } else {
+        ctx3.hoverReticle.visible = false;
       }
 
       // Animate building rigs
@@ -998,6 +1096,14 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       ctx3.quakeIntensity = 0.65;
     }
 
+    // Sync distinct regional 3D horizon landmarks (Lunar Earthrise, Alpine peaks, Desert mesas, Aurora, Harbor)
+    if (ctx3.landmarksRegionId !== state.regionId) {
+      disposeObject3D(ctx3.landmarksGroup);
+      ctx3.landmarksGroup.clear();
+      ctx3.landmarksGroup.add(createRegionLandmarks3D(state.regionId));
+      ctx3.landmarksRegionId = state.regionId;
+    }
+
     disposeObject3D(ctx3.buildingsGroup);
     disposeObject3D(ctx3.conduitsGroup);
     disposeObject3D(ctx3.flowGroup);
@@ -1009,6 +1115,7 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     ctx3.flowInstanced = null;
     ctx3.flowParticles = [];
     ctx3.chillerPositions = [];
+    ctx3.popIns = [];
     ctx3.rig.fans = [];
     ctx3.rig.lasers = [];
     ctx3.rig.crystals = [];
@@ -1016,12 +1123,16 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     ctx3.rig.wafers = [];
     ctx3.rig.halos = [];
 
+    const isInitialLoad = ctx3.knownBuildingKeys.size === 0;
+    const nextKnownKeys = new Set<string>();
     const bList: { x: number; y: number; type: BuildingType }[] = [];
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
         const b = state.grid[y]?.[x]?.building;
         if (!b) continue;
         bList.push({ x, y, type: b.type });
+        const bKey = `${x}_${y}_${b.type}_${b.level}`;
+        nextKnownKeys.add(bKey);
         const mesh = createBuildingMesh3D(b.type, b.level, b.health, ctx3.rig, x * 1.3 + y * 0.9);
         if (thermalOverlay) {
           applyThermalOverlayToBuilding(mesh, b.type, b.health);
@@ -1029,9 +1140,27 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         const pos = gridToWorld(x, y);
         mesh.position.copy(pos);
         ctx3.buildingsGroup.add(mesh);
+        if (!isInitialLoad && !ctx3.knownBuildingKeys.has(bKey) && !reducedRef.current) {
+          mesh.scale.set(1, 0.35, 1);
+          ctx3.popIns.push({ mesh, age: 0 });
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.65, 0.85, 28),
+            new THREE.MeshBasicMaterial({
+              color: b.level > 1 ? 0x38bdf8 : 0x34d399,
+              transparent: true,
+              opacity: 0.72,
+              side: THREE.DoubleSide,
+            }),
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(pos.x, 0.09, pos.z);
+          ctx3.shockwavesGroup.add(ring);
+          ctx3.shockwaves.push({ mesh: ring, age: 0 });
+        }
         if (b.type === 'cooling_tower') ctx3.chillerPositions.push(pos.clone());
       }
     }
+    ctx3.knownBuildingKeys = nextKnownKeys;
 
     // Build real 3D tubular conduits + traveling pulses
     const pipes: ConduitPipe[] = [];

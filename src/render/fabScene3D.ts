@@ -222,14 +222,21 @@ export function createBuildingMesh3D(
       dome.position.y = 1.15 + tierHeightBonus;
       root.add(dome);
 
-      // Spinning metallic silicon wafer disc
+      // Spinning iridescent silicon wafer disc (MeshPhysicalMaterial rainbow diffraction sheen!)
+      const waferTex = createIridescentWaferTexture();
       const wafer = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.32, 0.05, 24),
-        makeMat(0xc4b5fd, {
-          metalness: 0.95,
+        new THREE.CylinderGeometry(0.34, 0.34, 0.055, 28),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xd8b4fe,
+          ...(waferTex ? { map: waferTex } : {}),
+          metalness: 0.92,
           roughness: 0.12,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.1,
+          iridescence: 1.0,
+          iridescenceIOR: 1.45,
           emissive: 0x6366f1,
-          emissiveIntensity: 0.55,
+          emissiveIntensity: 0.45,
           transparent: ghost,
           opacity,
         }),
@@ -238,19 +245,31 @@ export function createBuildingMesh3D(
       root.add(wafer);
       if (!ghost) rig.wafers.push(wafer);
 
-      // Sweeping EUV violet-cyan laser beam
+      // Sweeping EUV violet-cyan laser beam + soft volumetric glow cone
+      const laserGroup = new THREE.Group();
       const laser = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.035, 0.09, 0.44, 8),
+        new THREE.CylinderGeometry(0.032, 0.085, 0.44, 10),
         makeMat(0x38bdf8, {
-          emissive: 0xa78bfa,
-          emissiveIntensity: 2.2,
+          emissive: 0xc084fc,
+          emissiveIntensity: 2.4,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.9,
         }),
       );
-      laser.position.y = 1.16 + tierHeightBonus;
-      root.add(laser);
-      if (!ghost) rig.lasers.push({ mesh: laser, phase });
+      const laserHalo = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.22, 0.42, 12, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xa855f7,
+          transparent: true,
+          opacity: 0.22,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      laserGroup.add(laser, laserHalo);
+      laserGroup.position.y = 1.16 + tierHeightBonus;
+      root.add(laserGroup);
+      if (!ghost) rig.lasers.push({ mesh: laserGroup, phase });
 
       // Side EUV collector pods
       for (const sx of [-0.66, 0.66]) {
@@ -604,4 +623,238 @@ export function getPadBonusColor(pad: GridTile['padBonus']): number | null {
     default:
       return null;
   }
+}
+
+/**
+ * Generates an offline procedural PBR brushed cleanroom pad texture (zero external assets).
+ * Safe no-op (returns null) in headless Node test environments.
+ */
+export function createCleanroomPadTexture(accentHex = '#22d3ee'): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Anodized cleanroom titanium base
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#182840');
+  grad.addColorStop(0.5, '#132034');
+  grad.addColorStop(1, '#0f1a2c');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle HEPA micro-perforation sub-grid
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
+  ctx.lineWidth = 1;
+  for (let i = 32; i < 256; i += 32) {
+    ctx.beginPath();
+    ctx.moveTo(i, 12);
+    ctx.lineTo(i, 244);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(12, i);
+    ctx.lineTo(244, i);
+    ctx.stroke();
+  }
+
+  // Outer bevel frame
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 8, 240, 240);
+
+  // Corner mounting anchor bolts + glowing alignment ticks
+  ctx.fillStyle = accentHex;
+  for (const [cx, cy] of [
+    [22, 22],
+    [234, 22],
+    [22, 234],
+    [234, 234],
+  ]) {
+    ctx.globalAlpha = 0.48;
+    ctx.beginPath();
+    ctx.arc(cx!, cy!, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Center reticle crosshair
+  ctx.globalAlpha = 0.22;
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(114, 128);
+  ctx.lineTo(142, 128);
+  ctx.moveTo(128, 114);
+  ctx.lineTo(128, 142);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Generates an offline procedural micro-die silicon wafer surface texture for Litho Bays.
+ */
+export function createIridescentWaferTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createLinearGradient(0, 0, 128, 128);
+  grad.addColorStop(0, '#67e8f9');
+  grad.addColorStop(0.5, '#a78bfa');
+  grad.addColorStop(1, '#38bdf8');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Etched wafer die reticle grid
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+  ctx.lineWidth = 1.5;
+  for (let i = 16; i < 128; i += 16) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 128);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(128, i);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Builds distinct procedural 3D perimeter environment landmarks per Founding/Frontier Region
+ * (Lunar Earthrise + Crater Rims, Alpine Snow Peaks, Desert Solar Mesas, Boreal Aurora, Harbor Pylons).
+ */
+export function createRegionLandmarks3D(regionId: RegionId): THREE.Group {
+  const group = new THREE.Group();
+
+  if (regionId === 'lunar-ridge') {
+    // Crater rim arches + lunar solar ridge panels
+    const rockMat = makeMat(0x2a3142, { roughness: 0.92, metalness: 0.12 });
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + 0.25;
+      const dist = 21 + (i % 3) * 3.5;
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(2.6 + (i % 2) * 1.4, 0.55, 8, 18, Math.PI * 1.4),
+        rockMat,
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.rotation.z = ang;
+      rim.position.set(Math.cos(ang) * dist, -0.7, Math.sin(ang) * dist);
+      group.add(rim);
+    }
+    // Glowing Blue-Marble Earthrise sphere floating low on the cislunar horizon (fog: false!)
+    const earthGroup = new THREE.Group();
+    earthGroup.position.set(-18, 12.5, -34);
+    const earth = new THREE.Mesh(
+      new THREE.SphereGeometry(4.6, 28, 22),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, fog: false }),
+    );
+    const earthCloud = new THREE.Mesh(
+      new THREE.SphereGeometry(4.78, 24, 18),
+      new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.28,
+        wireframe: true,
+        fog: false,
+      }),
+    );
+    const earthHalo = new THREE.Mesh(
+      new THREE.RingGeometry(4.9, 6.4, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0x60a5fa,
+        transparent: true,
+        opacity: 0.26,
+        side: THREE.DoubleSide,
+        fog: false,
+      }),
+    );
+    earthHalo.lookAt(0, 0, 0);
+    earthGroup.add(earth, earthCloud, earthHalo);
+    group.add(earthGroup);
+    return group;
+  }
+
+  if (regionId === 'alpine-quantum') {
+    // Snow-capped faceted crystalline Alpine peaks ringing the backdrop
+    const peakMat = makeMat(0x1e3a5f, { roughness: 0.72, metalness: 0.2 });
+    const snowMat = makeMat(0xe0f2fe, { roughness: 0.4, metalness: 0.1, emissive: 0x38bdf8, emissiveIntensity: 0.16 });
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const dist = 23 + (i % 3) * 3.2;
+      const h = 4.5 + (i % 4) * 1.9;
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(3.2 + (i % 2), h, 5), peakMat);
+      peak.position.set(Math.cos(ang) * dist, h / 2 - 1.5, Math.sin(ang) * dist);
+      group.add(peak);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.3, h * 0.36, 5), snowMat);
+      cap.position.set(Math.cos(ang) * dist, h * 0.82 - 1.5, Math.sin(ang) * dist);
+      group.add(cap);
+    }
+    return group;
+  }
+
+  if (regionId === 'desert-subsidy') {
+    // Sandstone mesas + perimeter solar farm banks
+    const mesaMat = makeMat(0x6b4226, { roughness: 0.88, metalness: 0.08 });
+    const solarMat = makeMat(0x1d4ed8, { roughness: 0.18, metalness: 0.8, emissive: 0x2563eb, emissiveIntensity: 0.32 });
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + 0.4;
+      const dist = 22 + (i % 2) * 4;
+      const mesa = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 4.2, 2.8 + (i % 3), 6), mesaMat);
+      mesa.position.set(Math.cos(ang) * dist, 0.1, Math.sin(ang) * dist);
+      group.add(mesa);
+    }
+    for (let i = -3; i <= 3; i++) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 1.1), solarMat);
+      panel.rotation.x = 0.38;
+      panel.position.set(i * 2.5, -0.35, -11.2);
+      group.add(panel);
+    }
+    return group;
+  }
+
+  if (regionId === 'northern-hydro') {
+    // Glacial aurora ribbon high on the northern backdrop
+    const aurora = new THREE.Mesh(
+      new THREE.TorusGeometry(28, 1.3, 8, 48, Math.PI * 0.85),
+      new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.22,
+        fog: false,
+      }),
+    );
+    aurora.position.set(0, 11.5, -12);
+    aurora.rotation.x = Math.PI * 0.42;
+    aurora.rotation.z = Math.PI * 0.6;
+    group.add(aurora);
+    return group;
+  }
+
+  // Pacific Island Hub & Atlantic Corridor: perimeter glowing harbor / transit beacons
+  const beaconColor = regionId === 'atlantic-corridor' ? 0x818cf8 : 0x22d3ee;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(18.5, 19.2, 48),
+    new THREE.MeshBasicMaterial({
+      color: beaconColor,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -0.72;
+  group.add(ring);
+  return group;
 }
