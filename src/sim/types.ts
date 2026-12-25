@@ -1,11 +1,18 @@
 import type { CampaignOrScenarioId } from '../data/campaigns';
 import type { CharacterProfile } from './characters';
 import type { ChronicleSnapshot } from './chronicle';
+import type { SideContract } from './contracts';
 import type { CorpDeal, IncomingTakeoverBid, MegaCorpState } from './corps';
 import type { DefenseTier } from './defense_space';
+import type {
+  DiegeticRewardCue,
+  QuarterTallySnapshot,
+  StreakState,
+} from './gamification';
 import type { LogisticsState } from './logistics';
 import type { MacroEconomyState } from './macro';
 import type { CustomModPack } from './mods';
+import type { MutatorId, NemesisSnapshot } from './mutators';
 import type { WorldWireItem } from './rivalAI';
 import type { ScientistProfile } from './scientists';
 import type { ProductSku } from './skus';
@@ -230,6 +237,11 @@ export interface AdvisorTip {
   message: string;
   actionHint?: string;
   fabipediaId?: string;
+  focusTile?: {
+    x: number;
+    y: number;
+  };
+  directAction?: 'equip_build' | 'open_tech' | 'open_sku' | 'open_empire';
   recommendedBuild?: {
     type: BuildingType;
     x: number;
@@ -331,4 +343,15 @@ export interface GameState {
   // Milestone 10 Red-Team Exploit Guards (per-quarter / cooldown tracking)
   opsThisQuarter?: number;
   backroomCooldowns?: Record<string, number>;
+
+  // Milestone 9 Gamification Overhaul: Streaks, Quarter Tally, Contracts, Mutators & Nemesis
+  streaks?: StreakState;
+  lastQuarterTally?: QuarterTallySnapshot | null;
+  lastRewardCue?: DiegeticRewardCue | null;
+  rewardCueSeq?: number;
+  sideContracts?: SideContract[];
+  contractsCompleted?: number;
+  lastContractEraOffered?: number;
+  activeMutators?: MutatorId[];
+  nemesis?: NemesisSnapshot | null;
 }

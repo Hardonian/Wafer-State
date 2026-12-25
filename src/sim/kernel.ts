@@ -123,25 +123,45 @@ export function createPackedCampusBuffer(): PackedCampusBuffer {
 export const SHARED_KERNEL_BUFFER = createPackedCampusBuffer();
 
 export function packGridIntoBuffer(grid: GridTile[][], out: PackedCampusBuffer): void {
-  out.buildingType.fill(0);
-  out.buildingLevel.fill(0);
-  out.padBonus.fill(0);
-  out.health.fill(0);
-  out.adjacencyBps.fill(0);
+  const bTypes = out.buildingType;
+  const bLevels = out.buildingLevel;
+  const pads = out.padBonus;
+  const health = out.health;
+  const adj = out.adjacencyBps;
 
   for (let y = 0; y < GRID_ROWS; y++) {
     const row = grid[y];
-    if (!row) continue;
     const rowOff = y * GRID_COLS;
+    if (!row) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        const idx = rowOff + x;
+        bTypes[idx] = 0;
+        bLevels[idx] = 0;
+        pads[idx] = 0;
+        health[idx] = 0;
+        adj[idx] = 0;
+      }
+      continue;
+    }
     for (let x = 0; x < GRID_COLS; x++) {
       const tile = row[x];
-      if (!tile) continue;
       const idx = rowOff + x;
-      out.padBonus[idx] = PAD_TO_CODE[tile.padBonus];
+      health[idx] = 0;
+      adj[idx] = 0;
+      if (!tile) {
+        bTypes[idx] = 0;
+        bLevels[idx] = 0;
+        pads[idx] = 0;
+        continue;
+      }
+      pads[idx] = PAD_TO_CODE[tile.padBonus];
       const b = tile.building;
       if (b) {
-        out.buildingType[idx] = BUILDING_TYPE_TO_CODE[b.type];
-        out.buildingLevel[idx] = b.level;
+        bTypes[idx] = BUILDING_TYPE_TO_CODE[b.type];
+        bLevels[idx] = b.level;
+      } else {
+        bTypes[idx] = 0;
+        bLevels[idx] = 0;
       }
     }
   }

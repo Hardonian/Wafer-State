@@ -140,6 +140,7 @@ export function stepRivalAIQuarter(params: {
   honeytrapActive: boolean;
   nonPoachActive: boolean;
   doctrineOverrides?: Record<string, RivalDoctrine>;
+  actThresholdBonus?: number;
 }): RivalAIStepResult {
   let rng = params.rngState;
   const macroMod = getMacroModifiers(params.macro);
@@ -198,8 +199,9 @@ export function stepRivalAIQuarter(params: {
     }
 
     // Mogul rivals actively apply stronger price-war & poaching pressure so late game stays tense!
-    const actThreshold =
+    const baseThreshold =
       params.difficulty === 'mogul' ? 0.56 : params.difficulty === 'cozy' ? 0.28 : 0.42;
+    const actThreshold = Math.min(0.85, baseThreshold + (params.actThresholdBonus ?? 0));
     const rActChance = nextRngStep(rng);
     rng = rActChance.nextState;
     if (rActChance.value > actThreshold) continue;

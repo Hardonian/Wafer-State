@@ -1,3 +1,4 @@
+import { createInitialStreakState, recordAuditIncident } from './gamification';
 import { nextRngStep } from './prng';
 import type { GameState } from './types';
 
@@ -198,6 +199,7 @@ export function executeCovertOp(
         unlockedFabipedia: Array.from(fabSet),
         opsExecuted: state.opsExecuted + 1,
         opsThisQuarter: usedThisQtr + 1,
+        streaks: recordAuditIncident(state.streaks ?? createInitialStreakState()),
         visualCues: [
           {
             id: `cue_esp_caught_${state.quarter}_${state.opsExecuted}`,

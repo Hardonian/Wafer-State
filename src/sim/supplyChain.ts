@@ -1,3 +1,4 @@
+import { evaluateSideContracts } from './contracts';
 import { nextRngStep } from './prng';
 import type { GameState, RegionId } from './types';
 
@@ -250,6 +251,30 @@ export function stepSupplyChainQuarter(
   return { nextMaterials, nextRngState: rng };
 }
 
+function applyInstantContractCheck(draft: GameState): GameState {
+  const ev = evaluateSideContracts(draft);
+  if (ev.completedNow.length === 0) {
+    return { ...draft, sideContracts: ev.nextContracts };
+  }
+  const nextSeq = (draft.rewardCueSeq ?? 0) + 1;
+  return {
+    ...draft,
+    cashM: Number((draft.cashM + ev.cashDeltaM).toFixed(1)),
+    rdPoints: Number((draft.rdPoints + ev.rdDelta).toFixed(1)),
+    tension: Number(Math.max(0, Math.min(100, draft.tension + ev.tensionDelta)).toFixed(1)),
+    marketShare: Number(Math.max(1, Math.min(95, draft.marketShare + ev.marketShareDelta)).toFixed(1)),
+    sideContracts: ev.nextContracts,
+    contractsCompleted: (draft.contractsCompleted ?? 0) + ev.completedNow.length,
+    rewardCueSeq: nextSeq,
+    lastRewardCue: {
+      kind: 'contract_complete',
+      quarter: draft.quarter,
+      seq: nextSeq,
+      label: ev.completedNow[0]!.title,
+    },
+  };
+}
+
 export function manageSupplyMaterial(
   state: GameState,
   materialId: MaterialId,
@@ -285,14 +310,14 @@ export function manageSupplyMaterial(
     return {
       ok: true,
       message: `Dual-sourced ${mat.name}! Disruption risk slashed by 65%.`,
-      state: {
+      state: applyInstantContractCheck({
         ...state,
         cashM: Number((state.cashM - costM).toFixed(1)),
         supplyChain: state.supplyChain.map((m) =>
           m.id === materialId ? { ...m, dualSourced: true } : m,
         ),
         unlockedFabipedia: Array.from(fabSet),
-      },
+      }),
     };
   }
 
@@ -303,14 +328,14 @@ export function manageSupplyMaterial(
     return {
       ok: true,
       message: `Added +2 quarters of ${mat.nickname} strategic reserve.`,
-      state: {
+      state: applyInstantContractCheck({
         ...state,
         cashM: Number((state.cashM - costM).toFixed(1)),
         supplyChain: state.supplyChain.map((m) =>
           m.id === materialId ? { ...m, stockpileQuarters: Math.min(6, m.stockpileQuarters + 2) } : m,
         ),
         unlockedFabipedia: Array.from(fabSet),
-      },
+      }),
     };
   }
 
@@ -339,7 +364,7 @@ export function manageSupplyMaterial(
   return {
     ok: true,
     message: `Vertically integrated ${mat.name}! Zero external disruption risk + higher purity.`,
-    state: {
+    state: applyInstantContractCheck({
       ...state,
       cashM: Number((state.cashM - costM).toFixed(1)),
       supplyChain: state.supplyChain.map((m) =>
@@ -348,6 +373,6 @@ export function manageSupplyMaterial(
           : m,
       ),
       unlockedFabipedia: Array.from(fabSet),
-    },
+    }),
   };
 }

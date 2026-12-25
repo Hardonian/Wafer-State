@@ -1,3 +1,4 @@
+import { createInitialStreakState, recordAuditIncident } from './gamification';
 import { nextRngStep } from './prng';
 import type { GameState } from './types';
 
@@ -253,6 +254,9 @@ export function executeBackroomDeal(
       scientists: nextScientists,
       backroomCooldowns: nextCooldowns,
       unlockedFabipedia: Array.from(fabSet),
+      streaks: exposed
+        ? recordAuditIncident(state.streaks ?? createInitialStreakState())
+        : state.streaks,
       visualCues: [
         {
           id: `cue_br_${dealId}_${state.quarter}`,

@@ -170,6 +170,7 @@ export function stepMacroEconomyQuarter(
   rngState: number,
   playerTechCount: number,
   metrologyCoverage: number,
+  fastCycles = false,
 ): { nextMacro: MacroEconomyState; nextRngState: number } {
   let rng = rngState;
   const r1 = nextRngStep(rng);
@@ -186,12 +187,13 @@ export function stepMacroEconomyQuarter(
   let headline = macro.headline;
 
   // Transition phase when duration expires
-  if (quartersInPhase > phaseDuration) {
+  const effectiveDuration = fastCycles ? Math.max(1, Math.floor(phaseDuration / 2)) : phaseDuration;
+  if (quartersInPhase > effectiveDuration) {
     // High forecast confidence makes the forecasted phase far more likely to materialize
     const followForecast = r1.value < macro.forecastConfidencePct / 100;
     phase = followForecast ? macro.forecastNextPhase : pickNextPhase(macro.phase, r2.value);
     quartersInPhase = 1;
-    phaseDuration = 3 + Math.floor(r3.value * 3); // 3-5 quarters per cycle phase
+    phaseDuration = fastCycles ? 2 : 3 + Math.floor(r3.value * 3); // 3-5 quarters per cycle phase (2 in Double-Speed R&D)
     forecastNextPhase = pickNextPhase(phase, (r1.value + r2.value) % 1);
     const spec = MACRO_PHASES[phase];
     headline = `Macro Shift → ${spec.name} (“${spec.nickname}”): ${spec.summary}`;

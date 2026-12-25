@@ -48,6 +48,16 @@ function findBestBuildSpot(state: GameState, targetType: BuildingType): { x: num
   return best ? { x: best.x, y: best.y } : null;
 }
 
+function findFirstBuildingSpot(state: GameState, targetType?: BuildingType): { x: number; y: number } {
+  for (let y = 0; y < GRID_ROWS; y++) {
+    for (let x = 0; x < GRID_COLS; x++) {
+      const b = state.grid[y]?.[x]?.building;
+      if (b && (!targetType || b.type === targetType)) return { x, y };
+    }
+  }
+  return { x: 2, y: 2 };
+}
+
 /**
  * Chief Yield Officer ("Dr. Maya Lin") — warm, plain-English advisor that diagnoses
  * live bottlenecks and guides Turn-1 players without jargon overload.
@@ -67,6 +77,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
       message: `Geopolitical Tension is at ${Math.round(state.tension)}/100. At 100, global export bans shut down your campus. Build a Trade Bridge or research Peace & Chips Pact immediately.`,
       actionHint: 'Build a Supply & Treaty Hub ("Trade Bridge") or unlock Geopolitics tech.',
       fabipediaId: 'bldg_trade_embassy',
+      focusTile: spot ?? findFirstBuildingSpot(state, 'trade_embassy'),
+      directAction: spot ? 'equip_build' : 'open_tech',
       recommendedBuild: spot ? { type: 'trade_embassy', x: spot.x, y: spot.y } : undefined,
     };
   }
@@ -81,6 +93,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
       message: `Your campus needs ${Math.round(r.powerDemandMW)} MW but only produces ${Math.round(r.powerSupplyMW)} MW. Even tiny flicker sags ruin wafers mid-exposure.`,
       actionHint: 'Place a Grid Substation ("Power Heart") to restore clean voltage.',
       fabipediaId: 'bldg_power_substation',
+      focusTile: spot ?? findFirstBuildingSpot(state, 'power_substation'),
+      directAction: 'equip_build',
       recommendedBuild: spot ? { type: 'power_substation', x: spot.x, y: spot.y } : undefined,
     };
   }
@@ -95,6 +109,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
       message: `Wafers need ${Math.round(r.upwDemandML)} ML/day of spotless rinse water, but you only supply ${Math.round(r.upwSupplyML)} ML/day. Mineral residue spikes defects!`,
       actionHint: 'Add a UPW Purification Plant ("Chip Spa") or research Closed-Loop Reclaim.',
       fabipediaId: 'bldg_upw_plant',
+      focusTile: spot ?? findFirstBuildingSpot(state, 'upw_plant'),
+      directAction: 'equip_build',
       recommendedBuild: spot ? { type: 'upw_plant', x: spot.x, y: spot.y } : undefined,
     };
   }
@@ -111,6 +127,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
         'Welcome, Chief! Your starter Laser Printer is humming, and adding an ISO-1 Cleanroom Core ("Dust Zapper") right next to it scrubs airborne dust for an instant yield jump.',
       actionHint: 'Click the pulsing emerald tile to place a Dust Zapper, then tap Next Quarter!',
       fabipediaId: 'bldg_cleanroom_hepa',
+      focusTile: spot,
+      directAction: 'equip_build',
       recommendedBuild: {
         type: 'cleanroom_hepa',
         x: spot.x,
@@ -129,6 +147,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
       message: `Thermal load (${Math.round(r.thermalLoad)}) exceeds cooling (${Math.round(r.coolingCapacity)}). Microscopic heat expansion blurs nanometer circuits and tanks yield.`,
       actionHint: 'Build a Cryo-Thermal Chiller ("Mega Fan") next to your Laser Printer.',
       fabipediaId: 'bldg_cooling_tower',
+      focusTile: spot ?? findFirstBuildingSpot(state, 'cooling_tower'),
+      directAction: 'equip_build',
       recommendedBuild: spot ? { type: 'cooling_tower', x: spot.x, y: spot.y } : undefined,
     };
   }
@@ -143,6 +163,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
       message: `Your fabs produce more good silicon dies than your Lego Stackers can package (${Math.round(r.packagingCapacity)} / ${Math.round(r.packagingDemand)}). You are leaving revenue on the table!`,
       actionHint: 'Build or upgrade a 3D Packaging Line ("Lego Stacker").',
       fabipediaId: 'bldg_packaging_fab',
+      focusTile: spot ?? findFirstBuildingSpot(state, 'packaging_fab'),
+      directAction: 'equip_build',
       recommendedBuild: spot ? { type: 'packaging_fab', x: spot.x, y: spot.y } : undefined,
     };
   }
@@ -159,6 +181,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
       message: `You have ${Math.floor(state.rdPoints)} R&D banked! Unlock "${affordableTech.name}" (${affordableTech.nickname}) to ${affordableTech.summary.toLowerCase()}`,
       actionHint: 'Open the Tech Tree to claim your next scientific breakthrough.',
       fabipediaId: affordableTech.fabipediaId,
+      focusTile: findFirstBuildingSpot(state, 'rd_lab'),
+      directAction: 'open_tech',
     };
   }
 
@@ -172,6 +196,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
       message: `Your cleanroom score (${Math.round(r.cleanroomScore)}) is below ${state.activeNode}'s target (${spec.targetCleanroom}). Even one dust speck is a boulder at nanometer scale.`,
       actionHint: 'Add an ISO-1 Cleanroom Core ("Dust Zapper") or Microscope Clinic.',
       fabipediaId: 'tech_cleanroom_iso',
+      focusTile: spot ?? findFirstBuildingSpot(state, 'litho_bay'),
+      directAction: 'equip_build',
       recommendedBuild: spot ? { type: 'cleanroom_hepa', x: spot.x, y: spot.y } : undefined,
     };
   }
@@ -187,6 +213,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
         'Your utilities are balanced and wafers are shipping smoothly. Grow R&D with Brain Labs and expand Laser Printers to reach 2nm at >=75% yield & >=35% market share.',
       actionHint: 'Scale R&D Centers ("Brain Labs") or upgrade existing Lithography Bays.',
       fabipediaId: 'tech_murphy_yield',
+      focusTile: spot ?? findFirstBuildingSpot(state, 'rd_lab'),
+      directAction: spot ? 'equip_build' : 'open_sku',
       recommendedBuild: spot ? { type: 'rd_lab', x: spot.x, y: spot.y } : undefined,
     };
   }
@@ -199,6 +227,8 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
     message: `Yield is ${y.yieldPct.toFixed(1)}% (need 75%+) and Market Share is ${state.marketShare.toFixed(1)}% (need 35%+). Keep cooling & water topped off and expand production to clinch Silicon Hegemony!`,
     actionHint: 'Boost Microscope Clinics for yield or add another Laser Printer + Lego Stacker.',
     fabipediaId: 'region_foundry_econ',
+    focusTile: findFirstBuildingSpot(state, 'litho_bay'),
+    directAction: 'open_sku',
   };
 }
 
