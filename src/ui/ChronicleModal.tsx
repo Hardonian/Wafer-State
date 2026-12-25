@@ -175,6 +175,46 @@ export const ChronicleModal: React.FC<ChronicleModalProps> = ({ open, state, onC
             </div>
           )}
 
+          {/* Tension-vs-Mastery Pacing Readout */}
+          <div
+            aria-label="Tension versus Mastery Pacing"
+            className="rounded-xl border border-violet-400/30 bg-slate-900/75 p-3.5 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-violet-300">
+              <span>Tension vs. Mastery Pacing</span>
+              <span className="font-mono text-[10px] normal-case text-slate-400">
+                Peak Flow {report.pacing.peakStreakMultiplier.toFixed(2)}x · {report.pacing.contractsCompleted} contracts
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <div className="mb-1 text-[10px] text-emerald-300">● Mastery Index (0–100)</div>
+                <Sparkline data={report.pacing.masterySeries} color="#34d399" min={0} max={100} height={44} />
+              </div>
+              <div>
+                <div className="mb-1 text-[10px] text-rose-300">■ Geopolitical Tension (0–100)</div>
+                <Sparkline data={report.pacing.tensionSeries} color="#fb7185" min={0} max={100} height={44} />
+              </div>
+            </div>
+            {report.pacing.drivers.length > 0 ? (
+              <ul className="space-y-1">
+                {report.pacing.drivers.map((d) => (
+                  <li
+                    key={d.label}
+                    className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-slate-950/65 px-2.5 py-1 text-[11px]"
+                  >
+                    <span className="font-semibold text-slate-100">{d.label}</span>
+                    <span className="font-mono text-[10px] text-cyan-300">{d.impactText}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[11px] text-slate-400">
+                Build Clean Batch streaks and close optional contracts to see what drove your score.
+              </p>
+            )}
+          </div>
+
           {/* Export Replay + Copy Seed */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
             <div className="text-xs text-cyan-300">{notice ?? 'Export your chronicle or share this deterministic seed.'}</div>

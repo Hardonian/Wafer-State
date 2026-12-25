@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -12,6 +12,10 @@ import {
   Trophy,
 } from 'lucide-react';
 import { WaferTitleWordmark } from './WaferTitleWordmark';
+import { type CodeLaunchPayload, DailyLauncherCard } from './DailyLauncherCard';
+import { getDailySeedChallenge } from '../sim/dailySeed';
+import { MUTATOR_LIST, type MutatorId, canToggleMutators } from '../sim/mutators';
+import type { PlayerMetaProfile } from '../sim/profile';
 import {
   CAMPAIGN_ACTS,
   CHALLENGE_SCENARIOS,
@@ -41,6 +45,7 @@ import type { DifficultyId, RegionId } from '../sim/types';
 interface SetupModalProps {
   hasSavedGame: boolean;
   profile: PersistentProfile;
+  metaProfile: PlayerMetaProfile;
   onResumeSaved: () => void;
   onStartNew: (opts: {
     regionId: RegionId;
@@ -50,6 +55,7 @@ interface SetupModalProps {
     scenarioId?: CampaignOrScenarioId;
     modPack?: CustomModPack | null;
     enabledExpansions?: string[];
+    mutators?: MutatorId[];
   }) => void;
   onOpenFabipedia: (entryId?: string) => void;
 }
@@ -57,6 +63,7 @@ interface SetupModalProps {
 export const SetupModal: React.FC<SetupModalProps> = ({
   hasSavedGame,
   profile,
+  metaProfile,
   onResumeSaved,
   onStartNew,
   onOpenFabipedia,
@@ -96,7 +103,21 @@ export const SetupModal: React.FC<SetupModalProps> = ({
   };
 
   const daily = getDailyChallengeSpec();
-  const dailyBest = profile.dailyScores.find((d) => d.dateKey === daily.dateKey);
+  const dailySeed = getDailySeedChallenge();
+  void profile;
+  const [mutators, setMutators] = useState<MutatorId[]>([]);
+  const mutatorsUnlocked = canToggleMutators(difficulty, metaProfile.gamesWon);
+  const toggleMutator = (id: MutatorId) =>
+    setMutators((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
+  const launchFromCode = (p: CodeLaunchPayload) =>
+    onStartNew({
+      regionId: p.regionId,
+      difficulty: p.difficulty,
+      challengeMode: 'standard_campaign',
+      seedCode: p.seedCode,
+      enabledExpansions,
+      mutators: p.mutators,
+    });
 
   const randomizeSeed = () => {
     const next = formatShareableSeed(Math.floor(Math.random() * 999999));
@@ -112,10 +133,10 @@ export const SetupModal: React.FC<SetupModalProps> = ({
             <h1 className="sr-only">WAFER STATE</h1>
             <WaferTitleWordmark variant="hero" />
             <p className="mt-2 text-xs text-slate-300 sm:text-sm">
-              Build a coupled 3D megafab metropolis, master real Murphy–Poisson yield physics, and reach{' '}
+              Build a coupled 3D megafab metropolis, master real Murphyâ€“Poisson yield physics, and reach{' '}
               <strong className="text-cyan-300">2nm / 1.4nm / 0.7nm Frontier</strong> at{' '}
-              <strong className="text-emerald-300">≥75% yield</strong> &amp;{' '}
-              <strong className="text-amber-300">≥35% global share</strong>.
+              <strong className="text-emerald-300">â‰¥75% yield</strong> &amp;{' '}
+              <strong className="text-amber-300">â‰¥35% global share</strong>.
             </p>
           </div>
 
@@ -173,7 +194,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                 <div>
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="rounded-full bg-cyan-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-200">
-                      ACT {act.actNumber} · {act.quartersLimit} QTRS
+                      ACT {act.actNumber} Â· {act.quartersLimit} QTRS
                     </span>
                     {act.expansionId === 'exp1_frontier_horizons' && (
                       <span className="rounded-full bg-violet-500/25 px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-violet-200">
@@ -185,7 +206,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{act.briefing}</p>
                   <ul className="mt-2 space-y-1 text-[10.5px] text-emerald-300">
                     {act.objectivesSummary.map((o) => (
-                      <li key={o}>• {o}</li>
+                      <li key={o}>â€¢ {o}</li>
                     ))}
                   </ul>
                 </div>
@@ -229,12 +250,12 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                       )}
                     </span>
                     <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-                      {sc.quartersLimit}Q · Gold {sc.medals.goldScore}
+                      {sc.quartersLimit}Q Â· Gold {sc.medals.goldScore}
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-300">{sc.briefing}</p>
                   <div className="mt-2 text-[10.5px] text-cyan-300">
-                    {sc.objectivesSummary.join(' · ')}
+                    {sc.objectivesSummary.join(' Â· ')}
                   </div>
                 </div>
                 <button
@@ -277,7 +298,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className="rounded-full bg-violet-500/20 px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-violet-200">
-                          {pack.eraBadge} · v{pack.version}
+                          {pack.eraBadge} Â· v{pack.version}
                         </span>
                         <h3 className="mt-1.5 text-sm font-extrabold text-white">{pack.title}</h3>
                         <p className="text-[11px] text-cyan-300">{pack.subtitle}</p>
@@ -297,7 +318,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                     </div>
                     <ul className="mt-2 space-y-0.5 text-[10.5px] text-slate-300">
                       {pack.highlights.map((h) => (
-                        <li key={h}>• {h}</li>
+                        <li key={h}>â€¢ {h}</li>
                       ))}
                     </ul>
                   </div>
@@ -330,7 +351,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                 }}
                 className="min-h-[38px] rounded-lg border border-emerald-400/55 bg-emerald-600/80 px-3 text-xs font-extrabold text-white hover:bg-emerald-500"
               >
-                Load Built-In “Arctic AI Supercycle” Mod
+                Load Built-In â€œArctic AI Supercycleâ€ Mod
               </button>
             </div>
             <textarea
@@ -420,32 +441,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
 
         {/* Daily Challenge Banner OR Region + Difficulty Picker */}
         {challengeMode === 'daily_challenge' ? (
-          <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                  Daily Fab Challenge · {daily.dateKey} (UTC)
-                </div>
-                <div className="mt-1 text-sm font-bold text-white">
-                  Seed <span className="font-mono text-cyan-300">{daily.seedCode}</span> · Corridor:{' '}
-                  <span className="text-emerald-300">
-                    {REGION_LIST.find((r) => r.id === daily.regionId)?.name}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-300">
-                  Target Benchmark Score: <strong className="text-amber-300">{daily.targetScore}</strong> · Everyone plays the exact same deterministic event sequence today.
-                </p>
-              </div>
-              {dailyBest && (
-                <div className="rounded-lg border border-emerald-400/40 bg-emerald-950/60 px-3 py-2 text-right">
-                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-emerald-300">
-                    <Trophy className="h-3.5 w-3.5" /> Today’s Local Best
-                  </div>
-                  <div className="font-mono text-lg font-extrabold text-white">{dailyBest.score}</div>
-                </div>
-              )}
-            </div>
-          </div>
+          <DailyLauncherCard spec={dailySeed} history={metaProfile.dailyHistory} onLaunchCode={launchFromCode} />
         ) : (
           <>
             {/* 4 Regions */}
@@ -507,12 +503,12 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                         ))}
                         {r.hazards.map((h) => (
                           <div key={h} className="text-amber-300">
-                            − {h}
+                            âˆ’ {h}
                           </div>
                         ))}
                       </div>
                       <div className="mt-2 border-t border-slate-700/60 pt-1.5 font-mono text-[10px] text-slate-400">
-                        {r.startingGrantText} · Start Tension {r.startingTension}
+                        {r.startingGrantText} Â· Start Tension {r.startingTension}
                       </div>
                     </div>
                   );
@@ -580,6 +576,45 @@ export const SetupModal: React.FC<SetupModalProps> = ({
           </>
         )}
 
+        {/* Run Mutators (unlocked after first win, or freely in Cozy Sandbox) */}
+        {challengeMode !== 'daily_challenge' && (
+          <div aria-label="Run Mutators" className="mt-4 rounded-xl border border-violet-400/35 bg-slate-900/70 p-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-widest text-violet-300">
+              <span>Optional Run Mutators</span>
+              <span className="font-mono text-[10px] normal-case text-slate-400">
+                {mutatorsUnlocked
+                  ? 'Unlocked'
+                  : 'Win once or pick Cozy difficulty to unlock'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {MUTATOR_LIST.map((m) => {
+                const on = mutatorsUnlocked && mutators.includes(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={!mutatorsUnlocked}
+                    aria-pressed={on}
+                    aria-label={`Mutator ${m.name}${m.leaderboardExcluded ? ' (leaderboard excluded)' : ''}`}
+                    onClick={() => toggleMutator(m.id)}
+                    className={`rounded-lg border p-2 text-left text-[11px] transition disabled:opacity-45 ${
+                      on
+                        ? 'border-violet-400 bg-violet-500/20 text-white'
+                        : 'border-slate-700 bg-slate-950/70 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    <div className="font-bold">
+                      {m.shapeMarker} {m.name} {on ? '· ON' : ''}
+                    </div>
+                    <div className="mt-0.5 text-[10px] leading-snug text-slate-400">{m.tagline}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Friendly 15-Second Primer + Launch CTA */}
         <div className="mt-5 flex flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 sm:flex-row sm:items-center">
           <div className="text-[11px] leading-relaxed text-slate-300">
@@ -594,6 +629,12 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                 challengeMode,
                 seedCode: challengeMode === 'daily_challenge' ? daily.seedCode : formatShareableSeed(seedCode),
                 enabledExpansions,
+                mutators:
+                  challengeMode === 'daily_challenge'
+                    ? undefined
+                    : mutatorsUnlocked
+                      ? mutators
+                      : [],
               })
             }
             className="flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-300/70 bg-gradient-to-r from-cyan-600 via-sky-600 to-indigo-600 px-6 py-2.5 text-sm font-extrabold text-white shadow-[0_0_28px_rgba(34,211,238,0.3)] transition hover:brightness-110 active:scale-[0.98]"

@@ -32,6 +32,8 @@ interface TopHudProps {
   onOpenChronicle: () => void;
   onOpenFabipedia: (entryId?: string) => void;
   onOpenAwards: () => void;
+  onOpenTrophyVault?: () => void;
+  rankLabel?: string;
   onOpenSaveMenu: () => void;
   onTakeBridgeLoan?: () => void;
   onToggleAudio: () => void;
@@ -51,6 +53,8 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenChronicle,
   onOpenFabipedia,
   onOpenAwards,
+  onOpenTrophyVault,
+  rankLabel,
   onOpenSaveMenu,
   onTakeBridgeLoan,
   onToggleAudio,
@@ -159,6 +163,19 @@ export const TopHud: React.FC<TopHudProps> = ({
               {state.unlockedAchievements.length}/14
             </span>
           </button>
+
+          {onOpenTrophyVault && (
+            <button
+              type="button"
+              onClick={onOpenTrophyVault}
+              aria-label="Open Trophy Vault"
+              title="Director Trophy Vault (Shortcut: V)"
+              className="flex min-h-[36px] items-center gap-1 rounded-lg border border-yellow-400/50 bg-yellow-500/15 px-2 text-xs font-bold text-yellow-100 transition hover:bg-yellow-500/25 lg:min-h-[38px]"
+            >
+              <Award className="h-3.5 w-3.5 text-yellow-300" />
+              <span className="hidden font-mono text-[10px] xl:inline">{rankLabel ?? 'Vault'}</span>
+            </button>
+          )}
 
           <button
             type="button"
