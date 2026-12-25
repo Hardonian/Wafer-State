@@ -28,6 +28,8 @@ import {
 } from '../sim/hardware';
 import { TRANSIT_LANES, type TransitLaneId } from '../sim/logistics';
 import { getStakePurchaseCostM, getTakeoverCostM } from '../sim/ma';
+import { getMutatorModifiers } from '../sim/mutators';
+import { useModalAccessibility } from './useModalAccessibility';
 import type { ScientistAssignment } from '../sim/scientists';
 import { type AllocationTarget, computeDieBinning, evaluateSkuBottleneckAndPress } from '../sim/skus';
 import type { MaterialId } from '../sim/supplyChain';
@@ -107,7 +109,11 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
     setTab(initialTab);
   }, [initialTab]);
 
+  useModalAccessibility(open, onClose);
+
   if (!open) return null;
+
+  const tapeOutCostM = getMutatorModifiers(state.activeMutators).skuTapeOutCostM;
 
   const launchSpec = getOrbitalLaunchSpec(state);
   const curDef = DEFENSE_TIERS[state.defenseTier];
@@ -139,7 +145,15 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
   const ownedCorpsCount = state.corps.filter((c) => c.acquiredByPlayer).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-2 backdrop-blur-md sm:p-5">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Grand Strategy Command Deck"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-2 backdrop-blur-md sm:p-5"
+    >
       <div className="flex max-h-[93dvh] w-full max-w-6xl flex-col rounded-2xl border border-cyan-400/35 bg-[#0a1222] shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
@@ -283,7 +297,10 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
                 {state.corps.map((c) => {
                   const stakeCost = getStakePurchaseCostM(c, 15);
-                  const takeoverCost = getTakeoverCostM(c);
+                  const takeoverCost = getTakeoverCostM(c, {
+                    interestRatePct: state.macro?.interestRatePct,
+                    hasActiveDebt: state.bridgeLoanQuartersLeft > 0,
+                  });
                   return (
                     <div
                       key={c.id}
@@ -582,7 +599,7 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-sm font-extrabold text-white">
-                      Tape Out New Silicon SKU (-$18M)
+                      Tape Out New Silicon SKU (-${tapeOutCostM}M)
                     </div>
                     <div className="text-[11px] text-cyan-300">
                       Live Die Binning &amp; Bottleneck Inspector on active node ({state.activeNode})
@@ -770,7 +787,7 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                   </select>
                   <button
                     type="button"
-                    disabled={state.cashM < 18}
+                    disabled={state.cashM < tapeOutCostM}
                     onClick={() => {
                       props.onLaunchSku({
                         computeClass: skuClass,
@@ -786,7 +803,7 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                     }}
                     className="flex-1 rounded-xl border border-cyan-300/70 bg-gradient-to-r from-cyan-600 to-indigo-600 py-2 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-40"
                   >
-                    Tape Out (-$18M)
+                    Tape Out (-${tapeOutCostM}M)
                   </button>
                 </div>
               </div>

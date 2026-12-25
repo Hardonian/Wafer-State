@@ -314,29 +314,29 @@ export const TopHud: React.FC<TopHudProps> = ({
           </div>
 
           <div
-            className={`flex flex-col rounded-lg border px-1.5 py-1 min-w-[64px] ${
+            className={`flex flex-col rounded-lg border px-1.5 py-1 min-w-[74px] ${
               upwOk
                 ? 'border-slate-700/60 bg-slate-900/70'
                 : 'border-rose-500/60 bg-rose-950/50'
             }`}
           >
             <span className="text-[9px] font-bold uppercase text-slate-400">UPW</span>
-            <span className={`font-mono text-[11px] font-bold ${upwOk ? 'text-cyan-200' : 'text-rose-300'}`}>
-              {Math.round(r.upwDemandML)}/{Math.round(r.upwSupplyML)}ML
+            <span className={`font-mono text-[11px] font-bold tabular-nums ${upwOk ? 'text-cyan-200' : 'text-rose-300'}`}>
+              {Math.round(r.upwDemandML)}/{Math.round(r.upwSupplyML)} ML/day
             </span>
             <span className="font-mono text-[9px] text-slate-400">{upwOk ? 'Pure' : 'DRY!'}</span>
           </div>
 
           <div
-            className={`flex flex-col rounded-lg border px-1.5 py-1 min-w-[58px] ${
+            className={`flex flex-col rounded-lg border px-1.5 py-1 min-w-[64px] ${
               coolOk
                 ? 'border-slate-700/60 bg-slate-900/70'
                 : 'border-amber-500/60 bg-amber-950/50'
             }`}
           >
-            <span className="text-[9px] font-bold uppercase text-slate-400">Cool</span>
-            <span className={`font-mono text-[11px] font-bold ${coolOk ? 'text-sky-200' : 'text-amber-300'}`}>
-              {Math.round(r.thermalLoad)}/{Math.round(r.coolingCapacity)}
+            <span className="text-[9px] font-bold uppercase text-slate-400">Thermal</span>
+            <span className={`font-mono text-[11px] font-bold tabular-nums ${coolOk ? 'text-sky-200' : 'text-amber-300'}`}>
+              {Math.round(r.thermalLoad)}/{Math.round(r.coolingCapacity)} W
             </span>
             <span className="font-mono text-[9px] text-slate-400">{coolOk ? 'Cool' : 'HOT!'}</span>
           </div>

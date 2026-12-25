@@ -325,7 +325,10 @@ export function runHeadlessCampaign(options: {
         countBuildings(state, 'trade_embassy') < (strategy === 'diplomacy_defensive' ? 3 : 2)
       ) {
         state = tryBuild(state, 'trade_embassy', 18);
-      } else if (r.cleanroomScore < spec.targetCleanroom && strategy !== 'greedy_expansion') {
+      } else if (
+        r.cleanroomScore < spec.targetCleanroom &&
+        (strategy !== 'greedy_expansion' || countBuildings(state, 'cleanroom_hepa') < 1)
+      ) {
         state = tryBuild(state, 'cleanroom_hepa', 22);
       } else if (r.packagingCapacity < r.packagingDemand * 1.06) {
         state = tryBuild(state, 'packaging_fab', 22);

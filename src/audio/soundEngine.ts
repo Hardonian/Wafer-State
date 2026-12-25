@@ -182,6 +182,14 @@ class ProceduralSoundEngine {
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Safe cleanup
+      }
+    };
     osc.start(t0);
     osc.stop(t0 + durationSec + 0.02);
   }

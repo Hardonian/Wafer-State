@@ -6,6 +6,7 @@ interface SparklineProps {
   min?: number;
   max?: number;
   height?: number;
+  cursorIndex?: number | null;
 }
 
 export const Sparkline: React.FC<SparklineProps> = ({
@@ -14,6 +15,7 @@ export const Sparkline: React.FC<SparklineProps> = ({
   min,
   max,
   height = 42,
+  cursorIndex = null,
 }) => {
   const width = 200;
   if (data.length === 0) {
@@ -35,7 +37,11 @@ export const Sparkline: React.FC<SparklineProps> = ({
     pts.length > 1
       ? `${linePath} L${pts[pts.length - 1]!.x.toFixed(1)},${height} L${pts[0]!.x.toFixed(1)},${height} Z`
       : '';
-  const last = pts[pts.length - 1]!;
+  const activeIdx =
+    cursorIndex !== null && cursorIndex >= 0 && cursorIndex < pts.length
+      ? cursorIndex
+      : pts.length - 1;
+  const activePt = pts[activeIdx]!;
 
   return (
     <svg
@@ -46,8 +52,27 @@ export const Sparkline: React.FC<SparklineProps> = ({
       aria-hidden="true"
     >
       {areaPath && <path d={areaPath} fill={color} fillOpacity={0.14} />}
-      <path d={linePath} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={last.x} cy={last.y} r={3.2} fill={color} />
+      <path
+        d={linePath}
+        fill="none"
+        stroke={color}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {cursorIndex !== null && cursorIndex >= 0 && cursorIndex < pts.length && (
+        <line
+          x1={activePt.x}
+          y1={1}
+          x2={activePt.x}
+          y2={height - 1}
+          stroke="#f8fafc"
+          strokeOpacity={0.55}
+          strokeWidth={1.2}
+          strokeDasharray="2 2"
+        />
+      )}
+      <circle cx={activePt.x} cy={activePt.y} r={3.6} fill={color} stroke="#0f172a" strokeWidth={1} />
     </svg>
   );
 };

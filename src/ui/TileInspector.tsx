@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowUpCircle, HelpCircle, Trash2, X } from 'lucide-react';
 import { BUILDINGS } from '../sim/buildings';
-import { getEffectiveBuildCostM, getEffectiveUpgradeCostM } from '../sim/engine';
+import { getBuildingDemolishRefundM, getEffectiveUpgradeCostM } from '../sim/engine';
 import type { GameState } from '../sim/types';
 
 interface TileInspectorProps {
@@ -29,7 +29,7 @@ export const TileInspector: React.FC<TileInspectorProps> = ({
   const def = BUILDINGS[b.type];
   const upgCost = getEffectiveUpgradeCostM(state, b);
   const canUpgrade = b.level < 3 && state.cashM >= upgCost;
-  const refund = Math.round(getEffectiveBuildCostM(state, b.type) * 0.5 * b.level);
+  const refund = getBuildingDemolishRefundM(state, b);
 
   return (
     <div className="glass-panel absolute left-3 top-3 z-20 w-[264px] max-w-[calc(100%-24px)] rounded-xl p-3 shadow-2xl">
@@ -100,13 +100,13 @@ export const TileInspector: React.FC<TileInspectorProps> = ({
         <div>
           <span className="text-slate-400">UPW:</span>{' '}
           <span className={def.upwML >= 0 ? 'text-cyan-300' : 'text-slate-200'}>
-            {def.upwML > 0 ? `+${def.upwML}` : def.upwML} ML
+            {def.upwML > 0 ? `+${def.upwML}` : def.upwML} ML/day
           </span>
         </div>
         <div>
           <span className="text-slate-400">Thermal:</span>{' '}
           <span className={def.thermal >= 0 ? 'text-sky-300' : 'text-amber-200'}>
-            {def.thermal > 0 ? `+${def.thermal} Cool` : `${def.thermal} Heat`}
+            {def.thermal > 0 ? `+${def.thermal} W` : `${def.thermal} W`}
           </span>
         </div>
         <div>
