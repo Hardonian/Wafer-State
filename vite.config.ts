@@ -20,7 +20,13 @@ export default defineConfig({
           }
           if (id.includes('fabipediaQuiz')) return 'fabipedia-quiz';
           if (id.includes('/src/sim/profile')) return 'meta-profile';
-          if (id.includes('/src/data/')) return 'game-data';
+          if (
+            id.includes('/src/data/') ||
+            id.includes('/src/sim/storyBeats') ||
+            id.includes('/src/sim/expansions')
+          ) {
+            return 'game-data';
+          }
           if (id.includes('/src/sim/')) return 'sim-engine';
           if (id.includes('/src/render/') || id.includes('/src/render3d/')) return 'render-engine';
           return undefined;

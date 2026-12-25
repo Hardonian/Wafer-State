@@ -26,6 +26,7 @@ import {
   getDirectorRankInfo,
   getTopEarnedMedals,
 } from '../sim/profile';
+import { useModalAccessibility } from './useModalAccessibility';
 
 interface TrophyVaultModalProps {
   open: boolean;
@@ -79,6 +80,7 @@ export const TrophyVaultModal: React.FC<TrophyVaultModalProps> = ({
   const [vaultTab, setVaultTab] = useState<'medals' | 'cosmetics' | 'daily'>('medals');
   const [trackFilter, setTrackFilter] = useState<'all' | MedalTrackId>('all');
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  useModalAccessibility(open, onClose);
 
   const rank = useMemo(
     () => getDirectorRankInfo(metaProfile.directorXp),
@@ -276,6 +278,9 @@ export const TrophyVaultModal: React.FC<TrophyVaultModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Director Trophy Vault"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md"
     >
       <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col rounded-2xl border border-amber-400/40 bg-[#0b1322] shadow-2xl">

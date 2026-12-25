@@ -376,7 +376,8 @@ export const App: React.FC = () => {
 
   const handleTileClick = useCallback(
     (x: number, y: number) => {
-      const tile = state.grid[y]?.[x];
+      const live = stateRef.current;
+      const tile = live.grid[y]?.[x];
       if (!tile) return;
       if (tile.building) {
         setSelectedTile({ x, y });
@@ -384,7 +385,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      const res = placeBuilding(state, x, y, selectedTool);
+      const res = placeBuilding(live, x, y, selectedTool);
       if (!res.ok) {
         sfx.play('warning');
         pushToast('warn', res.error ?? 'Cannot build here.');
@@ -394,12 +395,12 @@ export const App: React.FC = () => {
       commitState(res.state);
       sfx.play('build');
     },
-    [commitState, pushToast, selectedTool, state],
+    [commitState, pushToast, selectedTool],
   );
 
   const handleUpgrade = useCallback(
     (x: number, y: number) => {
-      const res = upgradeBuilding(state, x, y);
+      const res = upgradeBuilding(stateRef.current, x, y);
       if (!res.ok) {
         sfx.play('warning');
         pushToast('warn', res.error ?? 'Cannot upgrade.');
@@ -408,18 +409,18 @@ export const App: React.FC = () => {
       commitState(res.state);
       sfx.play('upgrade');
     },
-    [commitState, pushToast, state],
+    [commitState, pushToast],
   );
 
   const handleDemolish = useCallback(
     (x: number, y: number) => {
-      const res = demolishBuilding(state, x, y);
+      const res = demolishBuilding(stateRef.current, x, y);
       if (!res.ok) return;
       setSelectedTile(null);
       commitState(res.state);
       sfx.play('demolish');
     },
-    [commitState, state],
+    [commitState],
   );
 
   const handleNextQuarter = useCallback(() => {
@@ -475,7 +476,7 @@ export const App: React.FC = () => {
 
   const handleResearch = useCallback(
     (techId: string) => {
-      const res = researchTech(state, techId);
+      const res = researchTech(stateRef.current, techId);
       if (!res.ok) {
         sfx.play('warning');
         pushToast('warn', res.error ?? 'Cannot research yet.');
@@ -484,17 +485,17 @@ export const App: React.FC = () => {
       commitState(res.state);
       sfx.play('tech');
     },
-    [commitState, pushToast, state],
+    [commitState, pushToast],
   );
 
   const handleResolveEvent = useCallback(
     (choiceIndex: 0 | 1 | 2) => {
-      const res = resolveEvent(state, choiceIndex);
+      const res = resolveEvent(stateRef.current, choiceIndex);
       if (!res.ok) return;
       commitState(res.state);
       sfx.play('click');
     },
-    [commitState, state],
+    [commitState],
   );
 
   const handleSelectNode = useCallback(

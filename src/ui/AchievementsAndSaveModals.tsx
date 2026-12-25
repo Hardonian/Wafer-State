@@ -19,6 +19,7 @@ import type { QualityPreset } from '../render3d/Campus3D';
 import { ACHIEVEMENTS, computeCampaignScore } from '../sim/achievements';
 import type { PersistentProfile } from '../sim/save';
 import type { GameState } from '../sim/types';
+import { useModalAccessibility } from './useModalAccessibility';
 
 /* ==================== ACHIEVEMENTS & DAILY LEADERBOARD MODAL ==================== */
 interface AwardsModalProps {
@@ -28,11 +29,20 @@ interface AwardsModalProps {
 }
 
 export const AwardsModal: React.FC<AwardsModalProps> = ({ open, profile, onClose }) => {
+  useModalAccessibility(open, onClose);
   if (!open) return null;
   const unlocked = new Set(profile.unlockedAchievements);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Milestones and Daily Leaderboard"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md"
+    >
       <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-2xl border border-amber-400/35 bg-[#0b1322] shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <div className="flex items-center gap-2">
@@ -173,6 +183,7 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
   const [importText, setImportText] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [confirmingReset, setConfirmingReset] = useState(false);
+  useModalAccessibility(open, onClose);
 
   if (!open) return null;
 
@@ -195,7 +206,15 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Save Data and Display Settings"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md"
+    >
       <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-cyan-400/35 bg-[#0b1322] p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div>

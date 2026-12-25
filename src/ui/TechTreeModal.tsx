@@ -3,6 +3,7 @@ import { Check, HelpCircle, Lock, X } from 'lucide-react';
 import { isExpansionEnabled } from '../sim/expansions';
 import { TECH_BY_ID, TECH_TREE, canResearchTech } from '../sim/techTree';
 import type { GameState, TechBranch } from '../sim/types';
+import { useModalAccessibility } from './useModalAccessibility';
 
 interface TechTreeModalProps {
   state: GameState;
@@ -52,10 +53,19 @@ export const TechTreeModal: React.FC<TechTreeModalProps> = ({
   onResearch,
   onOpenFabipedia,
 }) => {
+  useModalAccessibility(open, onClose);
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md sm:p-5">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="R&D and Geopolitical Tech Tree"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md sm:p-5"
+    >
       <div className="flex max-h-[92dvh] w-full max-w-7xl flex-col rounded-2xl border border-cyan-400/35 bg-[#0b1322] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-6">

@@ -31,6 +31,8 @@ export const BuildDock: React.FC<BuildDockProps> = ({
     Boolean(state.pendingStoryBeatId);
 
   const forecast = useMemo(() => computeEndQuarterForecast(state), [state]);
+  const roundedCashDelta = Math.round(forecast.projectedCashDeltaM);
+  const roundedEndingCash = Math.round(forecast.projectedEndingCashM);
 
   const radarTone =
     forecast.crisisSeverity === 'danger'
@@ -52,14 +54,14 @@ export const BuildDock: React.FC<BuildDockProps> = ({
 
         <span
           className={`shrink-0 rounded border px-1.5 py-0.5 font-bold tabular-nums ${
-            forecast.projectedCashDeltaM >= 0
+            roundedCashDelta >= 0
               ? 'border-emerald-400/35 bg-emerald-950/40 text-emerald-300'
               : 'border-rose-400/45 bg-rose-950/45 text-rose-300'
           }`}
         >
-          Cash {forecast.projectedCashDeltaM >= 0 ? '+' : '-'}$
-          {Math.abs(Math.round(forecast.projectedCashDeltaM))}M → $
-          {Math.round(forecast.projectedEndingCashM)}M
+          Cash {roundedCashDelta >= 0 ? '+' : '-'}$
+          {Math.abs(roundedCashDelta)}M → $
+          {roundedEndingCash}M
         </span>
 
         <span

@@ -100,11 +100,11 @@ export const FlowCoach: React.FC<FlowCoachProps> = ({
       aria-label="Ambient Flow Coach"
       className={`z-20 flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs backdrop-blur-md ${palette}`}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex min-w-[170px] flex-1 items-center gap-2">
         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-950/60">
           <Icon className="h-3.5 w-3.5" />
         </div>
-        <div className="min-w-0 flex-1 truncate sm:whitespace-normal">
+        <div className="min-w-0 flex-1 leading-snug line-clamp-2 sm:line-clamp-none">
           <span className="font-bold text-white">{shapeMarker}Dr. Maya Lin:</span>{' '}
           <span className="font-semibold">{tip.title}</span>
           <span className="hidden text-slate-200/90 lg:inline"> — {tip.message}</span>
