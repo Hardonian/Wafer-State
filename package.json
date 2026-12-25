@@ -1,6 +1,6 @@
 {
   "name": "wafer-state",
-  "version": "1.0.0-rc1",
+  "version": "1.0.0",
   "private": true,
   "description": "Wafer State — 3D Semiconductor Fabrication & Geopolitical Grand-Strategy Tycoon.",
   "type": "module",
