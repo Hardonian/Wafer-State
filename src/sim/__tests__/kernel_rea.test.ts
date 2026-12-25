@@ -1,4 +1,3 @@
-import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import { FABIPEDIA_BY_ID, FABIPEDIA_ENTRIES } from '../../data/fabipedia';
 import {
@@ -132,7 +131,7 @@ describe('Milestone 7: Packed Typed-Array Kernel, WFS1 Binary CRC32 Codec & Clea
       nodeTier: '7nm',
       tdpWatts: 8,
       clockBoostPct: 0,
-      layout: 'chiplet_25d',
+      layout: 'chiplet_3d',
       memoryTier: 'gddr_class',
       msrpMultiplier: 1.0,
       flagshipPct: 78,
