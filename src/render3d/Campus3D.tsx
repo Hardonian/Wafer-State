@@ -6,7 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Campus2D } from '../render/Campus2D';
 import { BUILDINGS } from '../sim/buildings';
-import { getEffectiveBuildCostM } from '../sim/engine';
+import { previewBuildPlacement } from '../sim/engine';
 import type { BuildingType, GameState } from '../sim/types';
 import { GRID_COLS, GRID_ROWS } from '../sim/types';
 import {
@@ -726,12 +726,17 @@ export const Campus3D: React.FC<Campus3DProps> = ({
           });
         } else {
           const def = BUILDINGS[toolRef.current];
-          const cost = getEffectiveBuildCostM(stateRef.current, toolRef.current);
+          const pv = previewBuildPlacement(stateRef.current, hit.x, hit.y, toolRef.current);
+          if (!pv) {
+            setHoverLabel(null);
+            return;
+          }
           const padText = t && t.padBonus !== 'none' ? ` · Bonus: ${t.padBonus.replace('_', ' ')}` : '';
+          const sg = (n: number, d = 0) => `${n >= 0 ? '+' : ''}${n.toFixed(d)}`;
           setHoverLabel({
             left: e.clientX - rect.left,
             top: e.clientY - rect.top - 16,
-            text: `Build ${def.nickname} ($${cost}M)${padText}`,
+            text: `Build ${def.nickname} ($${pv.costM}M)${padText} · Synergy ${pv.synergyPct}% · ${sg(pv.powerNetDeltaMW)} MW · ${sg(pv.upwNetDeltaML)} ML/day · ${sg(pv.thermalNetDelta)} W · Yield ${sg(pv.yieldDeltaPct, 1)}% · R&D ${sg(pv.rdDelta, 1)}`,
           });
         }
       } else {
@@ -792,6 +797,9 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     let rafId = 0;
     let prevTs = performance.now();
     let elapsed = 0;
+    // Pre-allocated scratch objects keep the per-frame hot loop zero-GC
+    const scratchDummy = new THREE.Object3D();
+    const scratchPoint = new THREE.Vector3();
 
     const animate = (ts: number) => {
       rafId = requestAnimationFrame(animate);
@@ -832,13 +840,29 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       );
       camera.lookAt(cur.panX, 0.35, cur.panZ);
 
-      // Brownout dimming flicker
+      // Brownout amber flicker, thermal crimson shimmer, embargo blue-steel & clean-batch gold diegetic lighting
       const baseTheme = getRegionLightingTheme(st.regionId);
-      if (st.activeWeather === 'brownout') {
-        const flicker = 0.52 + 0.18 * Math.sin(elapsed * 19);
+      const rs = st.resources;
+      const thermalCrisis = rs.coolingCapacity < rs.thermalLoad;
+      const embargoCrisis = st.tension >= 75;
+      const cleanBatchGold = (st.streaks?.cleanBatch ?? 0) >= 2;
+      if (st.activeWeather === 'brownout' || rs.powerSupplyMW < rs.powerDemandMW) {
+        const flicker = reducedRef.current ? 0.6 : 0.52 + 0.18 * Math.sin(elapsed * 19);
         ctx3.sunLight.intensity = baseTheme.sunIntensity * flicker;
+        ctx3.sunLight.color.setHex(0xffb347);
+      } else if (thermalCrisis) {
+        const shimmer = reducedRef.current ? 1 : 0.9 + 0.1 * Math.sin(elapsed * 6);
+        ctx3.sunLight.intensity = baseTheme.sunIntensity * shimmer;
+        ctx3.sunLight.color.setHex(0xff5a4d);
+      } else if (embargoCrisis) {
+        ctx3.sunLight.intensity = baseTheme.sunIntensity * 0.9;
+        ctx3.sunLight.color.setHex(0x8fb4d9);
+      } else if (cleanBatchGold) {
+        ctx3.sunLight.intensity = baseTheme.sunIntensity * 1.08;
+        ctx3.sunLight.color.setHex(0xffd86b);
       } else {
         ctx3.sunLight.intensity = baseTheme.sunIntensity;
+        ctx3.sunLight.color.setHex(baseTheme.sunColor);
       }
 
       // Typhoon rain fall
@@ -932,7 +956,7 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         const pwrStarved = r.powerSupplyMW < r.powerDemandMW;
         const upwStarved = r.upwSupplyML < r.upwDemandML;
         const packFull = r.packagingDemand > r.packagingCapacity * 1.05;
-        const dummy = new THREE.Object3D();
+        const dummy = scratchDummy;
         for (let i = 0; i < ctx3.flowParticles.length; i++) {
           const fp = ctx3.flowParticles[i]!;
           const kind = fp.pipe.kind;
@@ -961,12 +985,13 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       // Animate global freight shipping arc pulse along campus perimeter
       if (ctx3.freightPulse) {
         ctx3.freightPulse.t = (ctx3.freightPulse.t + dt * 0.26 * motionScale) % 1;
-        ctx3.freightPulse.mesh.position.copy(ctx3.freightPulse.curve.getPoint(ctx3.freightPulse.t));
+        ctx3.freightPulse.curve.getPoint(ctx3.freightPulse.t, scratchPoint);
+        ctx3.freightPulse.mesh.position.copy(scratchPoint);
       }
 
       // Animate SimCity perimeter commuter traffic (single InstancedMesh) + 3-car Maglev Express
       if (ctx3.trafficInstanced && ctx3.trafficCars.length > 0) {
-        const carDummy = new THREE.Object3D();
+        const carDummy = scratchDummy;
         for (let i = 0; i < ctx3.trafficCars.length; i++) {
           const car = ctx3.trafficCars[i]!;
           car.t = (car.t + dt * car.speed * car.dir * motionScale + 1) % 1;

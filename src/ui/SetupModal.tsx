@@ -70,7 +70,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
 }) => {
   const [setupTab, setSetupTab] = useState<'freeplay' | 'acts' | 'scenarios' | 'mods'>('freeplay');
   const [challengeMode, setChallengeMode] = useState<ChallengeModeId>('standard_campaign');
-  const [regionId, setRegionId] = useState<RegionId>('pacific-island');
+  const [regionId, setRegionId] = useState<RegionId>('atlantic-corridor');
   const [difficulty, setDifficulty] = useState<DifficultyId>('standard');
   const [seedCode, setSeedCode] = useState<string>(() =>
     formatShareableSeed(Math.floor(Date.now() % 100000)),
@@ -133,10 +133,10 @@ export const SetupModal: React.FC<SetupModalProps> = ({
             <h1 className="sr-only">WAFER STATE</h1>
             <WaferTitleWordmark variant="hero" />
             <p className="mt-2 text-xs text-slate-300 sm:text-sm">
-              Build a coupled 3D megafab metropolis, master real Murphyâ€“Poisson yield physics, and reach{' '}
+              Build a coupled 3D megafab metropolis, master real Murphy–Poisson yield physics, and reach{' '}
               <strong className="text-cyan-300">2nm / 1.4nm / 0.7nm Frontier</strong> at{' '}
-              <strong className="text-emerald-300">â‰¥75% yield</strong> &amp;{' '}
-              <strong className="text-amber-300">â‰¥35% global share</strong>.
+              <strong className="text-emerald-300">≥75% yield</strong> &amp;{' '}
+              <strong className="text-amber-300">≥35% global share</strong>.
             </p>
           </div>
 
@@ -194,7 +194,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                 <div>
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="rounded-full bg-cyan-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-200">
-                      ACT {act.actNumber} Â· {act.quartersLimit} QTRS
+                      ACT {act.actNumber} · {act.quartersLimit} QTRS
                     </span>
                     {act.expansionId === 'exp1_frontier_horizons' && (
                       <span className="rounded-full bg-violet-500/25 px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-violet-200">
@@ -206,7 +206,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{act.briefing}</p>
                   <ul className="mt-2 space-y-1 text-[10.5px] text-emerald-300">
                     {act.objectivesSummary.map((o) => (
-                      <li key={o}>â€¢ {o}</li>
+                      <li key={o}>• {o}</li>
                     ))}
                   </ul>
                 </div>
@@ -250,12 +250,12 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                       )}
                     </span>
                     <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-                      {sc.quartersLimit}Q Â· Gold {sc.medals.goldScore}
+                      {sc.quartersLimit}Q · Gold {sc.medals.goldScore}
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-300">{sc.briefing}</p>
                   <div className="mt-2 text-[10.5px] text-cyan-300">
-                    {sc.objectivesSummary.join(' Â· ')}
+                    {sc.objectivesSummary.join(' · ')}
                   </div>
                 </div>
                 <button
@@ -298,7 +298,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className="rounded-full bg-violet-500/20 px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-violet-200">
-                          {pack.eraBadge} Â· v{pack.version}
+                          {pack.eraBadge} · v{pack.version}
                         </span>
                         <h3 className="mt-1.5 text-sm font-extrabold text-white">{pack.title}</h3>
                         <p className="text-[11px] text-cyan-300">{pack.subtitle}</p>
@@ -318,7 +318,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                     </div>
                     <ul className="mt-2 space-y-0.5 text-[10.5px] text-slate-300">
                       {pack.highlights.map((h) => (
-                        <li key={h}>â€¢ {h}</li>
+                        <li key={h}>• {h}</li>
                       ))}
                     </ul>
                   </div>
@@ -351,7 +351,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                 }}
                 className="min-h-[38px] rounded-lg border border-emerald-400/55 bg-emerald-600/80 px-3 text-xs font-extrabold text-white hover:bg-emerald-500"
               >
-                Load Built-In â€œArctic AI Supercycleâ€ Mod
+                Load Built-In “Arctic AI Supercycle” Mod
               </button>
             </div>
             <textarea
@@ -480,7 +480,14 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="text-sm font-extrabold text-white">{r.name}</div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-extrabold text-white">{r.name}</span>
+                            {r.recommendedFirstRun && (
+                              <span className="rounded-full border border-emerald-400/60 bg-emerald-500/20 px-2 py-0.5 font-mono text-[9.5px] font-extrabold uppercase tracking-wide text-emerald-200">
+                                ★ Recommended First Run
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] text-cyan-300">{r.tagline}</div>
                         </div>
                         <button
@@ -495,20 +502,21 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                           <HelpCircle className="h-4 w-4" />
                         </button>
                       </div>
+                      <p className="mt-1.5 text-[11px] leading-snug text-slate-300">{r.shortBlurb}</p>
                       <div className="mt-2 space-y-0.5 text-[11px]">
-                        {r.strengths.slice(0, 2).map((s) => (
+                        {r.strengths.map((s) => (
                           <div key={s} className="text-emerald-300">
                             + {s}
                           </div>
                         ))}
                         {r.hazards.map((h) => (
                           <div key={h} className="text-amber-300">
-                            âˆ’ {h}
+                            − {h}
                           </div>
                         ))}
                       </div>
                       <div className="mt-2 border-t border-slate-700/60 pt-1.5 font-mono text-[10px] text-slate-400">
-                        {r.startingGrantText} Â· Start Tension {r.startingTension}
+                        {r.startingGrantText} · Start Tension {r.startingTension}
                       </div>
                     </div>
                   );

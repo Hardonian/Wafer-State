@@ -186,6 +186,7 @@ export const App: React.FC = () => {
   const stateRef = useRef<GameState>(initialBoot.game);
   const metaRef = useRef<PlayerMetaProfile>(metaProfile);
   const newGameFlagRef = useRef(false);
+  const toastTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   stateRef.current = state;
 
   const accentColorHex =
@@ -215,9 +216,33 @@ export const App: React.FC = () => {
   const pushToast = useCallback((kind: ToastBanner['kind'], text: string) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev.slice(-2), { id, kind, text }]);
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      toastTimersRef.current.delete(timer);
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3200);
+    toastTimersRef.current.add(timer);
+  }, []);
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
+    };
+  }, []);
+
+  // Synchronous idempotent re-entrancy guard for turn advancement (rapid clicks / held Space / Enter)
+  const turnLockRef = useRef(false);
+  const withTurnLock = useCallback((fn: () => void) => {
+    if (turnLockRef.current) return;
+    turnLockRef.current = true;
+    try {
+      fn();
+    } finally {
+      requestAnimationFrame(() => {
+        turnLockRef.current = false;
+      });
+    }
   }, []);
 
   // Persist auto-save & celebrate newly unlocked achievements / Fabipedia entries
@@ -398,6 +423,8 @@ export const App: React.FC = () => {
   );
 
   const handleNextQuarter = useCallback(() => {
+    withTurnLock(() => {
+    const state = stateRef.current;
     if (state.status !== 'playing' || state.pendingEvent || state.pendingStoryBeatId) return;
     setTallyVisible(false);
     // Save compact WFS1 binary snapshot into rollback ring (last 6 quarters)
@@ -411,9 +438,12 @@ export const App: React.FC = () => {
     else if (next.yieldBreakdown.yieldPct >= 78) sfx.play('clean_batch');
     else if (next.resources.coolingCapacity < next.resources.thermalLoad) sfx.play('warning');
     else sfx.play('turn');
-  }, [commitState, profile, state]);
+    });
+  }, [commitState, profile, withTurnLock]);
 
   const handleAdvance4 = useCallback(() => {
+    withTurnLock(() => {
+    const state = stateRef.current;
     if (state.status !== 'playing' || state.pendingEvent || state.pendingStoryBeatId) return;
     const snap = encodeBinarySnapshot(state, profile);
     setRollbackRing((prev) => [...prev.slice(-5), snap]);
@@ -427,9 +457,12 @@ export const App: React.FC = () => {
       'info',
       `Simulated ${res.quartersAdvanced} quarter${res.quartersAdvanced === 1 ? '' : 's'} → Q${res.state.quarter}`,
     );
-  }, [commitState, profile, pushToast, state]);
+    });
+  }, [commitState, profile, pushToast, withTurnLock]);
 
   const handleAutoStep = useCallback(() => {
+    withTurnLock(() => {
+    const state = stateRef.current;
     if (state.status !== 'playing' || state.pendingEvent || state.pendingStoryBeatId) return;
     const snap = encodeBinarySnapshot(state, profile);
     setRollbackRing((prev) => [...prev.slice(-5), snap]);
@@ -437,7 +470,8 @@ export const App: React.FC = () => {
     commitState(res.state);
     sfx.play(res.state.pendingEvent ? 'event' : 'turn');
     pushToast('info', `Auto-Stepped ${res.quartersAdvanced}q — ${res.stopReason}`);
-  }, [commitState, profile, pushToast, state]);
+    });
+  }, [commitState, profile, pushToast, withTurnLock]);
 
   const handleResearch = useCallback(
     (techId: string) => {
@@ -532,6 +566,11 @@ export const App: React.FC = () => {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       if (e.key === 'Escape') {
+        // Top-of-stack: Fabipedia drawer (z-60) closes before any underlying modal
+        if (fabOpen) {
+          setFabOpen(false);
+          return;
+        }
         setTechOpen(false);
         setWorldMapOpen(false);
         setStrategyOpen(false);
@@ -548,12 +587,14 @@ export const App: React.FC = () => {
 
       if (e.code === 'Space') {
         e.preventDefault();
+        if (e.repeat) return;
         if (!techOpen && !worldMapOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen && !trophyOpen) {
           handleNextQuarter();
         }
         return;
       }
       const lower = e.key.toLowerCase();
+      if (e.repeat) return;
       if (lower === 't') {
         setTechOpen((o) => !o);
       } else if (lower === 'w') {
