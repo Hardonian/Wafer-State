@@ -6,7 +6,7 @@
 
 *Civ meets SimCity & Two Point Campus — powered by real Murphy–Poisson fab physics.*
 
-`v1.0.0-rc1 + Exp 1: Frontier Horizons` · `100% Offline` · `Zero Ads / Trackers` · `46/46 Tests (15,684 Soak Runs)` · `92 Fabipedia Cards`
+`v1.0.0 Gold Master + Exp 1: Frontier Horizons` · `100% Offline` · `Zero Ads / Trackers` · `83/83 Tests (12,000+ Soak & 10k+ Fuzz Runs)` · `92 Fabipedia Cards`
 
 ---
 
@@ -22,16 +22,22 @@
 
 *Every screenshot below is a live WebGL2 & UI capture rendered directly from the production build (`dist/`).*
 
-| Metropolis & Megafab (3D) | Global Silicon Atlas & Cislunar Map (`W`) |
+| Fullscreen Photo Mode (`Photo`) | Metropolis, Clean-Batch Gold & Forecast Strip (`3D`) |
 | :---: | :---: |
-| ![3D Pacific Neon Harbor Metropolis & Megafab](docs/media/render-01-metropolis-3d.png) | ![Civilization-Style Global Silicon Atlas & Cislunar Map](docs/media/render-02-world-map.png) |
-| **3D SimCity Metropolis & Megafab (Cinematic View)** — Lit skyscraper skyline, elevated Maglev Express train, animated commuter traffic, PBR brushed-titanium pads, 3D conduits, and live Murphy–Poisson HUD. | **Civilization-Style Global Silicon Atlas & Cislunar Map (`W`)** — Interactive hex-grid world cartography, 4 strategic lenses (*Strategic*, *Trade Routes*, *Tension Heat*, *Rival Empires*), animated freight arcs, and corridor dossiers. |
-| **Act V: Lunar Helium Ridge Colony (Expansion 1)** | **Silicon Lineup & 5-Tier Die-Binning Matrix** |
-| ![Act V Lunar Helium Ridge Pressurized Colony & Earthrise](docs/media/render-03-lunar-cityscape.png) | ![Silicon SKU Designer, Bottleneck Inspector & Die-Binning Matrix](docs/media/render-04-bottleneck-diebin.png) |
-| Pressurized geodesic domes, electromagnetic Mass Driver rail, crater rims, glowing Earthrise, and clickable diegetic starved-input roof badges. | Design 10 compute classes (AI Super-Engines to Qubit Co-Processors) with instant Bottleneck Inspector reviews and realistic die-harvest binning. |
+| ![Fullscreen Photo Mode 3D Pacific Neon Harbor Megafab](docs/media/render-07-photo-mode-megafab.png) | ![3D Pacific Neon Harbor Metropolis & Megafab with End-Quarter Forecast Strip](docs/media/render-01-metropolis-3d.png) |
+| **Clean Photo Mode Hero View (`Photo`)** — HUD-free 3D skyline, elevated 3-car Maglev Express, blooming EUV laser domes, iridescent 3D conduits, and live commuter highways. | **3D Metropolis & End-Quarter Forecast Strip** — Coupled Murphy–Poisson HUD, Victory Goals (`2nm` / `81.1%` yield / `61.3%` share), and pre-commit Cash, MW, UPW & Crisis Radar projections. |
+| **Northern Hydro Boreal Aurora + Thermal Shader (`Heat`)** | **Desert Solar Arcology + Live Ghost Synergy Preview** |
+| ![Northern Hydro Boreal Aurora with Live Thermal Overlay Shader](docs/media/render-08-aurora-hydro-3d.png) | ![Desert Solar Arcology with Live Ghost Placement Synergy Arcs & Deltas](docs/media/render-09-desert-solar-synergy.png) |
+| Dual Boreal Aurora ribbons over snowy hydroelectric skyscrapers paired with the live **Thermal Overlay (`Heat`)** shader (`91.3%` yield, cool cyan chillers flanking hot EUV bays). | Interactive **Ghost Synergy Arcs** & exact pre-build net delta tooltip (`MW`, `ML/day`, `Thermal W`, `Yield %`, `R&D`) over desert sandstone mesas & solar skyline. |
+| **Act V: Lunar Helium Ridge Colony & Earthrise (`Exp 1`)** | **Executive Chronicle & 5-Second Time-Lapse Replay (`C`)** |
+| ![Act V Lunar Helium Ridge Pressurized Colony & Earthrise](docs/media/render-03-lunar-cityscape.png) | ![Executive Chronicle with 5-Second Time-Lapse Replay Scrubber](docs/media/render-10-chronicle-replay.png) |
+| Pressurized geodesic domes, electromagnetic Mass Driver rail, crater rims, glowing Earthrise globe, and high-yield (`83.2%`) Sub-1nm frontier infrastructure. | Skippable **5-second Quarter Time-Lapse Replay Scrubber** synced directly to `$6B+` Valuation and Yield sparklines alongside global rival comparisons. |
+| **Global Silicon Atlas & Cislunar Map (`W`)** | **Silicon Lineup & 5-Tier Die-Binning Matrix** |
+| ![Civilization-Style Global Silicon Atlas & Cislunar Map](docs/media/render-02-world-map.png) | ![Silicon SKU Designer, Bottleneck Inspector & Die-Binning Matrix](docs/media/render-04-bottleneck-diebin.png) |
+| Interactive hex-grid world cartography, 4 strategic lenses (*Strategic*, *Trade Routes*, *Tension Heat*, *Rival Empires*), animated freight arcs, and corridor dossiers. | Design 10 compute classes (AI Super-Engines to Qubit Co-Processors) with instant Bottleneck Inspector reviews and realistic die-harvest binning. |
 | **30-Node, 5-Branch Tech Tree** | **Mobile Portrait & Steam Deck Ready (`390×844`)** |
 | ![30-Node 5-Branch Tech Tree including Frontier Horizons](docs/media/render-05-techtree-frontier.png) | ![Responsive 390x844 Mobile Portrait Layout](docs/media/render-06-mobile-portrait.png) |
-| Shrink from `28nm` down to `1.4nm High-NA`, `1.0nm Photonics`, and `0.7nm Cryo-Quantum`, plus Space & Orbital Compute branches. | Zero horizontal overflow, adaptive 2-row HUD, pinch-zoom 3D camera, 2D blueprint fallback, and comfortable touch targets. |
+| Shrink from `28nm` down to `1.4nm High-NA`, `1.0nm Photonics`, and `0.7nm Cryo-Quantum`, plus Space & Orbital Compute branches. | Zero horizontal overflow across `320px–1920px`, adaptive HUD, End-Quarter Forecast Strip, pinch-zoom 3D camera, and touch targets. |
 
 ---
 
@@ -109,11 +115,15 @@ npm install
 # Launch local dev server
 npm run dev
 
-# Full RC verification gate (typecheck + 46 Vitest tests / 15,684 soak games + production build + gzip budget check)
+# Full Gold Master verification gate (typecheck + 83 Vitest tests / 12k soak & 10k+ fuzz + production build + gzip budget check)
 npm run verify:release
 
-# Automated Playwright E2E + visual smoke check (1440x900 desktop & 390x844 mobile)
+# Automated Playwright E2E + Chaos stress suites (1440x900 desktop, 390x844 mobile & 320x568 compact)
+npm run e2e:gold
 npm run e2e
+
+# Regenerate in-engine showcase renders in docs/media/
+npm run capture:media
 
 # Preview production offline bundle locally
 npm run preview
@@ -121,11 +131,12 @@ npm run preview
 
 ### Architecture, Roadmap & Release Documentation
 
+- **Gold Master Sign-Off & Benchmark REA:** [GOLD_MASTER_SIGNOFF.md](GOLD_MASTER_SIGNOFF.md) · [docs/DESIGN_BENCHMARK_REA.md](docs/DESIGN_BENCHMARK_REA.md) · [CHANGELOG.md](CHANGELOG.md)
 - **Year-1 Content & Expansion Roadmap:** [docs/CONTENT_ROADMAP.md](docs/CONTENT_ROADMAP.md)
 - **Monte Carlo Balance Report (10,080+ Core Soak):** [docs/BALANCE_REPORT.md](docs/BALANCE_REPORT.md)
 - **Safe JSON Modding Guide & Example Pack:** [docs/MODDING.md](docs/MODDING.md) · [docs/examples/example_scenario.json](docs/examples/example_scenario.json)
 - **Unreal Engine 5 Portability Architecture Spec:** [docs/UE5_PORT_ARCHITECTURE.md](docs/UE5_PORT_ARCHITECTURE.md)
-- **Launch Kit & Platform Checklists:** [CHANGELOG.md](docs/release/CHANGELOG.md) · [STEAM_CHECKLIST.md](docs/release/STEAM_CHECKLIST.md) · [PLAY_STORE_CHECKLIST.md](docs/release/PLAY_STORE_CHECKLIST.md) · [PRESS_KIT.md](docs/release/PRESS_KIT.md) · [PRIVACY_POLICY.md](docs/release/PRIVACY_POLICY.md) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- **Launch Kit & Platform Checklists:** [Pre-1.0 History](docs/release/CHANGELOG.md) · [STEAM_CHECKLIST.md](docs/release/STEAM_CHECKLIST.md) · [PLAY_STORE_CHECKLIST.md](docs/release/PLAY_STORE_CHECKLIST.md) · [PRESS_KIT.md](docs/release/PRESS_KIT.md) · [PRIVACY_POLICY.md](docs/release/PRIVACY_POLICY.md) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ### Platform Packaging Scaffolds
 
