@@ -1,3 +1,4 @@
+import { getMutatorModifiers } from './mutators';
 import type { GameState } from './types';
 
 export interface AchievementDefinition {
@@ -214,18 +215,29 @@ export function computeCampaignScore(state: GameState): number {
     '3nm': 900,
     '2nm': 1250,
     '1.4nm': 1600,
+    '1.0nm': 1950,
+    '0.7nm': 2350,
   };
   const nodePts = nodeScoreMap[state.activeNode] ?? 100;
   const yieldPts = Math.round(state.yieldBreakdown.yieldPct * 12);
   const sharePts = Math.round(state.marketShare * 18);
   const cashPts = Math.round(Math.max(0, state.cashM) * 0.9);
   const tensionBonus = Math.round(Math.max(0, 100 - state.tension) * 4);
-  const speedBonus =
-    state.status === 'won' ? Math.max(0, (41 - state.quarter) * 35) : 0;
+  const isWin =
+    state.status === 'won' ||
+    state.status === 'won_space' ||
+    state.status === 'won_takeover';
+  const speedBonus = isWin ? Math.max(0, (41 - state.quarter) * 35) : 0;
+  const streakBonus =
+    (state.streaks?.bestCleanBatch ?? 0) * 14 +
+    (state.streaks?.bestOnTimeTapeOut ?? 0) * 18 +
+    (state.contractsCompleted ?? 0) * 35;
   const ironmanMult = state.challengeMode === 'ironman_embargo' ? 1.25 : 1.0;
+  const mutMult = getMutatorModifiers(state.activeMutators).scoreMultiplier;
 
   return Math.round(
-    (nodePts + yieldPts + sharePts + cashPts + tensionBonus + speedBonus) *
-      ironmanMult,
+    (nodePts + yieldPts + sharePts + cashPts + tensionBonus + speedBonus + streakBonus) *
+      ironmanMult *
+      mutMult,
   );
 }

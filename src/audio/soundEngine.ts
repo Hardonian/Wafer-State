@@ -10,6 +10,11 @@ export type SfxKind =
   | 'demolish'
   | 'turn'
   | 'clean_batch'
+  | 'streak_chime'
+  | 'medal_unlock'
+  | 'contract_complete'
+  | 'nemesis_flip'
+  | 'quiz_correct'
   | 'warning'
   | 'event'
   | 'tech'
@@ -216,6 +221,27 @@ class ProceduralSoundEngine {
         this.tone(ctx, 659.25, 659.25, 0.16, 'sine', 0.055, 0.07);
         this.tone(ctx, 783.99, 783.99, 0.22, 'triangle', 0.05, 0.14);
         break;
+      case 'streak_chime':
+        this.playStreakChime(1);
+        break;
+      case 'medal_unlock':
+        // Soft major-9th medal unlock chord
+        [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, idx) => {
+          this.tone(ctx, f, f, 0.34, idx % 2 === 0 ? 'sine' : 'triangle', 0.048, idx * 0.045);
+        });
+        break;
+      case 'contract_complete':
+        // Crisp dual-bell contract complete ping
+        this.tone(ctx, 659.25, 659.25, 0.16, 'sine', 0.06, 0);
+        this.tone(ctx, 987.77, 1046.5, 0.24, 'triangle', 0.055, 0.08);
+        break;
+      case 'nemesis_flip':
+        this.playNemesisStinger(true);
+        break;
+      case 'quiz_correct':
+        this.tone(ctx, 587.33, 587.33, 0.13, 'sine', 0.05, 0);
+        this.tone(ctx, 880.0, 880.0, 0.22, 'triangle', 0.052, 0.07);
+        break;
       case 'warning':
         this.tone(ctx, 310, 240, 0.11, 'sawtooth', 0.04, 0);
         this.tone(ctx, 240, 210, 0.14, 'sawtooth', 0.038, 0.12);
@@ -249,6 +275,39 @@ class ProceduralSoundEngine {
           this.tone(ctx, f, f * 0.96, 0.3, 'sawtooth', 0.035, idx * 0.11);
         });
         break;
+    }
+  }
+
+  /**
+   * Harmonic rising streak chime whose pitch climbs smoothly with consecutive Clean Batch streaks.
+   */
+  public playStreakChime(streakCount: number): void {
+    triggerHaptic('light');
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const step = Math.max(0, Math.min(8, Math.floor(streakCount) - 1));
+    // Pentatonic semitone offsets: 0, 2, 4, 7, 9, 12, 14, 16, 19
+    const offsets = [0, 2, 4, 7, 9, 12, 14, 16, 19];
+    const semi = offsets[step] ?? 0;
+    const root = 523.25 * Math.pow(2, semi / 12);
+    this.tone(ctx, root, root, 0.13, 'sine', 0.052, 0);
+    this.tone(ctx, root * 1.25, root * 1.25, 0.15, 'sine', 0.05, 0.06);
+    this.tone(ctx, root * 1.5, root * 1.5, 0.22, 'triangle', 0.048, 0.12);
+  }
+
+  /**
+   * Subtle Nemesis lead-flip stinger (bright rising fifth on overtake, taut fourth on underdog flip).
+   */
+  public playNemesisStinger(playerOvertake: boolean): void {
+    triggerHaptic(playerOvertake ? 'medium' : 'warning');
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (playerOvertake) {
+      this.tone(ctx, 440, 440, 0.14, 'triangle', 0.055, 0);
+      this.tone(ctx, 659.25, 659.25, 0.26, 'sine', 0.06, 0.09);
+    } else {
+      this.tone(ctx, 392.0, 392.0, 0.15, 'triangle', 0.05, 0);
+      this.tone(ctx, 311.13, 293.66, 0.26, 'sawtooth', 0.036, 0.1);
     }
   }
 }

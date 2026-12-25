@@ -9,13 +9,21 @@ import {
   getDailyChallengeSpec,
 } from './challenges';
 import { createFrontierCharacters, createInitialCharacters, stepCharactersQuarter } from './characters';
-import { captureChronicleSnapshot } from './chronicle';
+import { captureChronicleSnapshot, computePlayerValuationM } from './chronicle';
+import {
+  acceptSideContract,
+  declineSideContract,
+  evaluateSideContracts,
+  generateEraSideContracts,
+  getContractEra,
+} from './contracts';
 import {
   createFrontierCorps,
   createInitialCorps,
   getOwnedCorpBonuses,
   stepCorporationsQuarter,
 } from './corps';
+import { getDailySeedChallenge } from './dailySeed';
 import { DEFENSE_TIERS } from './defense_space';
 import {
   EVENT_BY_ID,
@@ -24,6 +32,18 @@ import {
   getCrisisCounterHint,
 } from './events';
 import { DEFAULT_ENABLED_EXPANSIONS, isExpansionEnabled } from './expansions';
+import {
+  type DiegeticRewardCue,
+  computePlayerValuationRank,
+  computePortfolioPressStats,
+  computeStreakMultiplier,
+  createInitialStreakState,
+  getCleanBatchBonusCashM,
+  getCleanBatchDefectMultiplier,
+  getCleanBatchYieldBonusPct,
+  getStreakHarmonicStep,
+  stepStreaksQuarter,
+} from './gamification';
 import {
   SHARED_KERNEL_BUFFER,
   evaluatePackedCampusKernel,
@@ -38,6 +58,11 @@ import {
   stepMacroEconomyQuarter,
 } from './macro';
 import type { CustomModPack } from './mods';
+import {
+  type MutatorId,
+  evaluateNemesisSnapshot,
+  getMutatorModifiers,
+} from './mutators';
 import { nextRngStep, normalizeSeed } from './prng';
 import { REGIONS } from './regions';
 import { stepRivalAIQuarter } from './rivalAI';
@@ -237,6 +262,8 @@ export function evaluateCampus(state: GameState): {
   const supplyMod = evaluateSupplyChainModifiers(state.supplyChain ?? []);
   const defSpec = DEFENSE_TIERS[state.defenseTier ?? 0];
   const laneSpec = TRANSIT_LANES[state.logistics?.activeLane ?? 'secure_rail'];
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const streakDefectMult = getCleanBatchDefectMultiplier(state.streaks?.cleanBatch ?? 0);
   const esdDefectMult =
     (state.logistics?.esdCleanroomPackagingTier ?? 1) === 3
       ? 0.92
@@ -248,7 +275,8 @@ export function evaluateCampus(state: GameState): {
     BASE_GRID_POWER_MW *
     region.modifiers.powerMultiplier *
     tech.powerSupplyMultiplier *
-    eff.powerSupplyMultiplier;
+    eff.powerSupplyMultiplier *
+    mutMod.powerSupplyMultiplier;
   const baseUpwSupplyML =
     BASE_UPW_ML *
     region.modifiers.upwMultiplier *
@@ -264,7 +292,7 @@ export function evaluateCampus(state: GameState): {
     sciBonus.coolingMult;
   const basePackagingCap =
     BASE_PACKAGING_CAP * tech.packagingMultiplier * corpBonus.packagingMult * sciBonus.packagingMult;
-  const baseCleanroomScore = BASE_CLEANROOM_SCORE + tech.cleanroomBonus;
+  const baseCleanroomScore = BASE_CLEANROOM_SCORE + tech.cleanroomBonus + mutMod.cleanroomBonus;
   const baseTalentSkill = region.startingTalent + tech.talentBonus;
   const baseRdPerQuarter = 3 + corpBonus.bonusRdPerQuarter + sciBonus.bonusRd;
   const loanServiceM =
@@ -287,7 +315,10 @@ export function evaluateCampus(state: GameState): {
     baseRdPerQuarter,
     baseUpkeepM,
     powerSupplyMult:
-      region.modifiers.powerMultiplier * tech.powerSupplyMultiplier * eff.powerSupplyMultiplier,
+      region.modifiers.powerMultiplier *
+      tech.powerSupplyMultiplier *
+      eff.powerSupplyMultiplier *
+      mutMod.powerSupplyMultiplier,
     upwSupplyMult:
       region.modifiers.upwMultiplier *
       tech.upwEfficiencyMultiplier *
@@ -334,7 +365,8 @@ export function evaluateCampus(state: GameState): {
         tech.rdMultiplier *
         eff.rdMultiplier *
         diff.rdMultiplier *
-        defSpec.commercialRdPenalty,
+        defSpec.commercialRdPenalty *
+        mutMod.rdSpeedMultiplier,
     ),
   );
 
@@ -362,7 +394,9 @@ export function evaluateCampus(state: GameState): {
       diff.defectMultiplier *
       ironmanDefectMult *
       supplyMod.purityDefectMult *
-      esdDefectMult,
+      esdDefectMult *
+      mutMod.defectMultiplier *
+      streakDefectMult,
     techDefectMultiplier: tech.defectMultiplier * corpBonus.defectMult * sciBonus.defectMult,
     eventDefectMultiplier: eff.defectMultiplier,
     adjacencyYieldBonus: avgLithoAdjacency,
@@ -409,7 +443,9 @@ export function evaluateCampus(state: GameState): {
     macroMod.demandMultiplier *
     priceWarMult;
 
-  const defenseRevM = defSpec.quarterlyContractM + corpBonus.defenseCashPerQuarter;
+  const defenseRevM =
+    (defSpec.quarterlyContractM + corpBonus.defenseCashPerQuarter) *
+    mutMod.defenseContractMultiplier;
   const revenueM = Math.max(0, waferRevenueM + defenseRevM + extraSkuRevM + Math.max(0, eff.cashPerQuarterM));
   const netCashM = revenueM - upkeepM + Math.min(0, eff.cashPerQuarterM);
 
@@ -576,6 +612,7 @@ export interface CreateGameOptions {
   scenarioId?: CampaignOrScenarioId;
   modPack?: CustomModPack | null;
   enabledExpansions?: readonly string[];
+  mutators?: readonly MutatorId[];
   persistentFabipedia?: readonly string[];
   persistentAchievements?: readonly string[];
 }
@@ -592,6 +629,7 @@ export function createInitialState(options: CreateGameOptions): GameState {
     options.seedCode ?? modScenario?.seedCode ?? scenarioSpec?.defaultSeedCode ?? options.seed ?? 2026,
   );
   let dailyDateKey: string | undefined;
+  let resolvedMutators: MutatorId[] = options.mutators ? Array.from(new Set(options.mutators)) : [];
 
   if (challengeMode === 'daily_challenge' && !scenarioSpec && !modScenario) {
     const daily = getDailyChallengeSpec(options.dailyDate);
@@ -599,22 +637,28 @@ export function createInitialState(options: CreateGameOptions): GameState {
     resolvedDifficulty = daily.difficulty;
     seedCode = daily.seedCode;
     dailyDateKey = daily.dateKey;
+    if (!options.mutators) {
+      resolvedMutators = getDailySeedChallenge(options.dailyDate).mutators;
+    }
   }
 
+  const mutMod = getMutatorModifiers(resolvedMutators);
   const region = REGIONS[resolvedRegionId];
   const diffCfg = DIFFICULTIES[resolvedDifficulty];
   const seed = normalizeSeed(options.seedCode ?? modScenario?.seedCode ?? scenarioSpec?.defaultSeedCode ?? options.seed ?? seedCode);
   const { grid, nextSeq } = buildStarterGrid(resolvedRegionId);
 
-  const startingCashM =
+  const rawStartingCashM =
     modScenario?.startingCashM ??
     scenarioSpec?.startingOverrides.cashM ??
     Math.round(region.startingCashM * diffCfg.startingCashMultiplier);
-  const startingTension =
+  const startingCashM = Math.round(rawStartingCashM * mutMod.startingCashMultiplier);
+  const rawStartingTension =
     modScenario?.startingTension ??
     scenarioSpec?.startingOverrides.tension ??
     challengeSpec.startingTensionOverride ??
     region.startingTension;
+  const startingTension = Math.max(mutMod.tensionFloor, rawStartingTension);
   const startingNode: NodeTier =
     modScenario?.startingNode ?? scenarioSpec?.startingOverrides.activeNode ?? '28nm';
   const nodeOrd = NODE_ORDER.indexOf(startingNode);
@@ -795,6 +839,17 @@ export function createInitialState(options: CreateGameOptions): GameState {
     storyFlags: [],
     seenStoryBeatIds: [],
     pendingStoryBeatId: null,
+
+    // Milestone 9 Gamification: Streaks, Tally, Contracts, Mutators & Nemesis
+    streaks: createInitialStreakState(),
+    lastQuarterTally: null,
+    lastRewardCue: null,
+    rewardCueSeq: 0,
+    sideContracts: [],
+    contractsCompleted: 0,
+    lastContractEraOffered: 1,
+    activeMutators: resolvedMutators,
+    nemesis: null,
   };
 
   const evaluated = evaluateCampus(baseState);
@@ -802,6 +857,16 @@ export function createInitialState(options: CreateGameOptions): GameState {
   baseState.resources = evaluated.resources;
   baseState.yieldBreakdown = evaluated.yieldBreakdown;
   baseState.peakYieldPct = evaluated.yieldBreakdown.yieldPct;
+  baseState.sideContracts = generateEraSideContracts(baseState, 1, mutMod.grantCashMultiplier);
+  baseState.nemesis = evaluateNemesisSnapshot({
+    quarter: 1,
+    playerMarketShare: baseState.marketShare,
+    playerNode: baseState.activeNode,
+    playerValuationM: computePlayerValuationM(baseState),
+    skus: baseState.skus,
+    corps: baseState.corps,
+    prevNemesis: null,
+  });
   baseState.history = [
     {
       quarter: 1,
@@ -882,12 +947,31 @@ export function placeBuilding(
   };
 
   const evaluated = evaluateCampus(draft);
-  const nextState: GameState = {
+  const postBuildDraft: GameState = {
     ...draft,
     lowestCashM: Math.min(state.lowestCashM, draft.cashM),
     grid: evaluated.updatedGrid,
     resources: evaluated.resources,
     yieldBreakdown: evaluated.yieldBreakdown,
+  };
+  const cEval = evaluateSideContracts(postBuildDraft);
+  const cDone = cEval.completedNow.length > 0;
+  const cueSeq = (state.rewardCueSeq ?? 0) + (cDone ? 1 : 0);
+  const nextState: GameState = {
+    ...postBuildDraft,
+    cashM: Number((postBuildDraft.cashM + cEval.cashDeltaM).toFixed(1)),
+    rdPoints: Number((postBuildDraft.rdPoints + cEval.rdDelta).toFixed(1)),
+    sideContracts: cEval.nextContracts,
+    contractsCompleted: (state.contractsCompleted ?? 0) + cEval.completedNow.length,
+    rewardCueSeq: cueSeq,
+    lastRewardCue: cDone
+      ? {
+          kind: 'contract_complete',
+          quarter: state.quarter,
+          seq: cueSeq,
+          label: cEval.completedNow[0]!.title,
+        }
+      : state.lastRewardCue,
   };
   const newAch = evaluateAchievements(nextState, nextState.unlockedAchievements);
   return {
@@ -1050,18 +1134,36 @@ export function researchTech(
   const switchedNode = nextActiveNode !== state.activeNode;
 
   const fabUnlock = addUnique(state.unlockedFabipedia, [tech.fabipediaId]);
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const rawGrantCash = tech.effects.instantCashM ?? 0;
+  const grantCash =
+    rawGrantCash > 0 ? Math.round(rawGrantCash * mutMod.grantCashMultiplier) : rawGrantCash;
+  const cueSeq = (state.rewardCueSeq ?? 0) + (switchedNode ? 1 : 0);
 
   const draft: GameState = {
     ...state,
     rdPoints: Number((state.rdPoints - tech.costRd).toFixed(1)),
-    cashM: Number((state.cashM + (tech.effects.instantCashM ?? 0)).toFixed(1)),
-    tension: clamp(state.tension + (tech.effects.instantTensionDelta ?? 0), 0, 100),
+    cashM: Number((state.cashM + grantCash).toFixed(1)),
+    tension: clamp(
+      state.tension + (tech.effects.instantTensionDelta ?? 0),
+      mutMod.tensionFloor,
+      100,
+    ),
     unlockedTechs: [...state.unlockedTechs, techId],
     unlockedNodes,
     activeNode: nextActiveNode,
     nodeQuartersOnCurrent: switchedNode ? 0 : state.nodeQuartersOnCurrent,
     unlockedFabipedia: fabUnlock.next,
     recentFabipediaUnlocks: fabUnlock.added,
+    rewardCueSeq: cueSeq,
+    lastRewardCue: switchedNode
+      ? {
+          kind: 'node_breakthrough',
+          quarter: state.quarter,
+          seq: cueSeq,
+          label: `${nextActiveNode} Node Breakthrough`,
+        }
+      : state.lastRewardCue,
   };
 
   const evaluated = evaluateCampus(draft);
@@ -1105,7 +1207,11 @@ export function resolveEvent(
   const costMitigation = isSupplyMitigated ? 1 - techAgg.supplyEventMitigation : 1;
 
   const rawCash = choice.immediate.cashM ?? 0;
-  const adjCash = rawCash < 0 ? Math.round(rawCash * costMitigation) : rawCash;
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const adjCash =
+    rawCash < 0
+      ? Math.round(rawCash * costMitigation)
+      : Math.round(rawCash * mutMod.grantCashMultiplier);
 
   const nextEffects = [...state.activeEffects];
   if (choice.ongoing) {
@@ -1129,7 +1235,7 @@ export function resolveEvent(
     ...state,
     cashM: Number((state.cashM + adjCash).toFixed(1)),
     rdPoints: Number((state.rdPoints + (choice.immediate.rd ?? 0)).toFixed(1)),
-    tension: clamp(state.tension + (choice.immediate.tension ?? 0), 0, 100),
+    tension: clamp(state.tension + (choice.immediate.tension ?? 0), mutMod.tensionFloor, 100),
     marketShare: clamp(state.marketShare + (choice.immediate.marketShare ?? 0), 1, 95),
     auditHeat: clamp(state.auditHeat + (choice.immediate.auditHeat ?? 0), 0, 100),
     activeEffects: nextEffects,
@@ -1257,16 +1363,20 @@ function maybeDrawEvent(state: GameState): { eventId: string | null; nextRngStat
   });
   if (candidates.length === 0) return { eventId: null, nextRngState: rng };
 
-  const totalWeight = candidates.reduce(
-    (sum, e) => sum + Math.max(0.1, e.regionWeights[state.regionId] ?? 1),
-    0,
-  );
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const eventWeight = (e: (typeof GAME_EVENTS)[number]) => {
+    const baseW = Math.max(0.1, e.regionWeights[state.regionId] ?? 1);
+    const isSolarOrGrid =
+      e.id === 'grid_brownout' || e.id === 'x_class_solar_flare' || e.id === 'super_typhoon';
+    return isSolarOrGrid ? baseW * mutMod.solarHazardWeightMultiplier : baseW;
+  };
+  const totalWeight = candidates.reduce((sum, e) => sum + eventWeight(e), 0);
   const pickStep = nextRngStep(rng);
   rng = pickStep.nextState;
   let cursor = pickStep.value * totalWeight;
   let chosen = candidates[0]!;
   for (const e of candidates) {
-    cursor -= Math.max(0.1, e.regionWeights[state.regionId] ?? 1);
+    cursor -= eventWeight(e);
     if (cursor <= 0) {
       chosen = e;
       break;
@@ -1313,11 +1423,17 @@ export function advanceQuarter(state: GameState): GameState {
   rngCursor = charStep.nextRngState;
 
   // Milestone 5: Macro Economy cycle transition + Autonomous Rival AI turn
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const prevRivalRank = computePlayerValuationRank(
+    computePlayerValuationM(state),
+    state.corps,
+  ).rank;
   const macroStep = stepMacroEconomyQuarter(
     state.macro,
     rngCursor,
     state.unlockedTechs.length,
     res.metrologyCoverage,
+    mutMod.fastMacroCycles,
   );
   rngCursor = macroStep.nextRngState;
 
@@ -1334,6 +1450,7 @@ export function advanceQuarter(state: GameState): GameState {
     honeytrapActive: state.honeytrapQuarters > 0,
     nonPoachActive: state.nonPoachQuarters > 0,
     doctrineOverrides: state.activeModPack?.rivalDoctrines,
+    actThresholdBonus: mutMod.rivalActBonus,
   });
   rngCursor = aiStep.nextRngState;
 
@@ -1355,10 +1472,24 @@ export function advanceQuarter(state: GameState): GameState {
   const nextCashM = Number((state.cashM + adjustedRevDelta).toFixed(1));
   const nextRd = Number((state.rdPoints + res.rdPerQuarter + aiStep.playerRdBonus).toFixed(1));
   const nextTension = Number(
-    clamp(state.tension + res.tensionDelta + whistleTension + aiStep.playerTensionDelta, 0, 100).toFixed(1),
+    clamp(
+      state.tension + res.tensionDelta + whistleTension + aiStep.playerTensionDelta,
+      mutMod.tensionFloor,
+      100,
+    ).toFixed(1),
   );
   const nextShare = Number(clamp(state.marketShare + res.marketShareDelta, 1, 95).toFixed(1));
   const nextQuarter = state.quarter + 1;
+  const nextStreaks = stepStreaksQuarter(state.streaks ?? createInitialStreakState(), {
+    yieldPct: yld.yieldPct,
+    shippedUnits: res.shippedUnits,
+    tension: nextTension,
+    prevMarketShare: state.marketShare,
+    nextMarketShare: nextShare,
+    auditHeat: state.auditHeat,
+    whistleblowerTriggered: charStep.whistleblowerTriggered,
+    majorDefectScandal: yld.yieldPct < 45 && res.waferStarts > 0,
+  });
   const nextSuspicion = clamp(state.suspicion - (state.honeytrapQuarters > 0 ? 8 : 4), 0, 100);
   const nextAuditHeat = clamp(state.auditHeat - 4, 0, 100);
   const nextLaunchCountdown = state.unlockedTechs.includes('space_leo_sat')
@@ -1577,8 +1708,9 @@ export function advanceQuarter(state: GameState): GameState {
   ];
 
   const tEnd = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const finalState: GameState = {
+  const draftBeforeContracts: GameState = {
     ...postDraft,
+    streaks: nextStreaks,
     lowestCashM: Math.min(state.lowestCashM, nextCashM),
     status: nextStatus,
     pendingEvent: finalPendingEvent,
@@ -1600,6 +1732,117 @@ export function advanceQuarter(state: GameState): GameState {
       headline,
       eventTriggered: triggeredEvent?.title,
       newlyUnlockedFabipedia: fabUnlock.added,
+    },
+  };
+
+  // Evaluate active Side Contracts + offer 1-2 fresh contracts on new Era boundaries
+  const contractStep = evaluateSideContracts(draftBeforeContracts, { quarterTick: true });
+  let updatedContracts = contractStep.nextContracts;
+  let nextContractEra = state.lastContractEraOffered ?? 1;
+  const currentEra = getContractEra(nextQuarter);
+  const activeOrOfferedCount = updatedContracts.filter(
+    (c) => c.status === 'active' || c.status === 'offered',
+  ).length;
+  if (currentEra > nextContractEra && activeOrOfferedCount < 2) {
+    const freshOffers = generateEraSideContracts(
+      { ...draftBeforeContracts, sideContracts: updatedContracts },
+      currentEra,
+      mutMod.grantCashMultiplier,
+    );
+    updatedContracts = [...updatedContracts, ...freshOffers].slice(0, 3);
+    nextContractEra = currentEra;
+  }
+
+  const settledCashM = Number((draftBeforeContracts.cashM + contractStep.cashDeltaM).toFixed(1));
+  const settledRd = Number((draftBeforeContracts.rdPoints + contractStep.rdDelta).toFixed(1));
+  const settledTension = Number(
+    clamp(
+      draftBeforeContracts.tension + contractStep.tensionDelta,
+      mutMod.tensionFloor,
+      100,
+    ).toFixed(1),
+  );
+  const settledShare = Number(
+    clamp(draftBeforeContracts.marketShare + contractStep.marketShareDelta, 1, 95).toFixed(1),
+  );
+  const settledSupply = contractStep.sootheSupplyRisk
+    ? draftBeforeContracts.supplyChain.map((m) => ({
+        ...m,
+        disruptedQuarters: 0,
+      }))
+    : draftBeforeContracts.supplyChain;
+
+  const nextValuationM = computePlayerValuationM({
+    ...draftBeforeContracts,
+    cashM: settledCashM,
+    marketShare: settledShare,
+  });
+  const rankNow = computePlayerValuationRank(nextValuationM, draftBeforeContracts.corps);
+  const pressStats = computePortfolioPressStats(draftBeforeContracts.skus);
+  const yieldBonusPct = getCleanBatchYieldBonusPct(nextStreaks.cleanBatch);
+  const yieldBonusCashM = getCleanBatchBonusCashM(nextStreaks.cleanBatch, res.revenueM);
+  const streakMultiplier = computeStreakMultiplier(nextStreaks);
+
+  let nextRewardCue: DiegeticRewardCue | null = state.lastRewardCue ?? null;
+  let nextCueSeq = state.rewardCueSeq ?? 0;
+  if (contractStep.completedNow.length > 0) {
+    nextCueSeq += 1;
+    nextRewardCue = {
+      kind: 'contract_complete',
+      quarter: nextQuarter,
+      seq: nextCueSeq,
+      label: contractStep.completedNow[0]!.title,
+    };
+  } else if (nextStreaks.cleanBatch >= 2) {
+    nextCueSeq += 1;
+    nextRewardCue = {
+      kind: 'clean_batch',
+      quarter: nextQuarter,
+      seq: nextCueSeq,
+      label: `Clean Batch x${nextStreaks.cleanBatch}`,
+    };
+  }
+
+  const nextNemesis = evaluateNemesisSnapshot({
+    quarter: nextQuarter,
+    playerMarketShare: settledShare,
+    playerNode: draftBeforeContracts.activeNode,
+    playerValuationM: nextValuationM,
+    skus: draftBeforeContracts.skus,
+    corps: draftBeforeContracts.corps,
+    prevNemesis: state.nemesis ?? null,
+  });
+
+  const finalState: GameState = {
+    ...draftBeforeContracts,
+    cashM: settledCashM,
+    lowestCashM: Math.min(draftBeforeContracts.lowestCashM, settledCashM),
+    rdPoints: settledRd,
+    tension: settledTension,
+    marketShare: settledShare,
+    supplyChain: settledSupply,
+    sideContracts: updatedContracts,
+    contractsCompleted:
+      (state.contractsCompleted ?? 0) + contractStep.completedNow.length,
+    lastContractEraOffered: nextContractEra,
+    nemesis: nextNemesis,
+    rewardCueSeq: nextCueSeq,
+    lastRewardCue: nextRewardCue,
+    lastQuarterTally: {
+      quarter: state.quarter,
+      revenueM: res.revenueM,
+      netCashM: Number((res.netCashM + contractStep.cashDeltaM).toFixed(1)),
+      yieldPct: yld.yieldPct,
+      yieldBonusPct,
+      yieldBonusCashM,
+      pressScoreDelta: pressStats.deltaFromBaseline,
+      latestPressScore: pressStats.latestScore,
+      streakMultiplier,
+      rivalRank: rankNow.rank,
+      rivalRankDelta: prevRivalRank - rankNow.rank,
+      totalRankedFirms: rankNow.total,
+      cleanBatchStreak: nextStreaks.cleanBatch,
+      harmonicPitchStep: getStreakHarmonicStep(nextStreaks.cleanBatch),
     },
   };
   const keyNote = triggeredEvent?.title ?? aiStep.worldWire[0]?.headline;
@@ -1856,5 +2099,70 @@ export function evaluateCampusReferenceJS(state: GameState): {
     coolingCapacity: Number(coolingCapacity.toFixed(1)),
     thermalLoad: Number(thermalLoad.toFixed(1)),
     waferStarts: Number(waferStarts.toFixed(1)),
+  };
+}
+
+/**
+ * Accepts an offered dynamic Side Contract and immediately checks whether live campus
+ * conditions already satisfy instant milestones (e.g., Cleanroom Score or Dual-Sourcing).
+ */
+export function acceptContractAction(
+  state: GameState,
+  contractId: string,
+): { state: GameState; ok: boolean; completedImmediately: boolean } {
+  const res = acceptSideContract(state.sideContracts ?? [], contractId);
+  if (!res.accepted) {
+    return { state, ok: false, completedImmediately: false };
+  }
+  const draft: GameState = {
+    ...state,
+    sideContracts: res.contracts,
+  };
+  const check = evaluateSideContracts(draft);
+  const doneNow = check.completedNow.length > 0;
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const cueSeq = (state.rewardCueSeq ?? 0) + (doneNow ? 1 : 0);
+
+  return {
+    ok: true,
+    completedImmediately: doneNow,
+    state: {
+      ...draft,
+      cashM: Number((draft.cashM + check.cashDeltaM).toFixed(1)),
+      rdPoints: Number((draft.rdPoints + check.rdDelta).toFixed(1)),
+      tension: Number(
+        clamp(draft.tension + check.tensionDelta, mutMod.tensionFloor, 100).toFixed(1),
+      ),
+      marketShare: Number(clamp(draft.marketShare + check.marketShareDelta, 1, 95).toFixed(1)),
+      sideContracts: check.nextContracts,
+      contractsCompleted: (state.contractsCompleted ?? 0) + check.completedNow.length,
+      rewardCueSeq: cueSeq,
+      lastRewardCue: doneNow
+        ? {
+            kind: 'contract_complete',
+            quarter: state.quarter,
+            seq: cueSeq,
+            label: check.completedNow[0]!.title,
+          }
+        : state.lastRewardCue,
+    },
+  };
+}
+
+/**
+ * Declines an optional Side Contract with strictly zero penalty.
+ */
+export function declineContractAction(
+  state: GameState,
+  contractId: string,
+): { state: GameState; ok: boolean } {
+  const res = declineSideContract(state.sideContracts ?? [], contractId);
+  if (!res.declined) return { state, ok: false };
+  return {
+    ok: true,
+    state: {
+      ...state,
+      sideContracts: res.contracts,
+    },
   };
 }

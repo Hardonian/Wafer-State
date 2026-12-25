@@ -9,6 +9,7 @@ interface Campus2DProps {
   selectedTile: { x: number; y: number } | null;
   recommendedBuild?: { type: BuildingType; x: number; y: number };
   reducedMotion: boolean;
+  accentColorHex?: string;
   onTileClick: (x: number, y: number) => void;
 }
 
@@ -22,6 +23,7 @@ export const Campus2D: React.FC<Campus2DProps> = ({
   selectedTile,
   recommendedBuild,
   reducedMotion,
+  accentColorHex = '#38bdf8',
   onTileClick,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -38,6 +40,21 @@ export const Campus2D: React.FC<Campus2DProps> = ({
   recRef.current = recommendedBuild;
   const reducedRef = useRef(reducedMotion);
   reducedRef.current = reducedMotion;
+  const accentRef = useRef(accentColorHex);
+  accentRef.current = accentColorHex;
+  const cueAnimRef = useRef<{
+    seq: number;
+    kind: 'clean_batch' | 'contract_complete' | 'node_breakthrough';
+    age: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const cue = state.lastRewardCue;
+    if (!cue) return;
+    if (!cueAnimRef.current || cueAnimRef.current.seq !== cue.seq) {
+      cueAnimRef.current = { seq: cue.seq, kind: cue.kind, age: 0 };
+    }
+  }, [state.lastRewardCue]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -84,14 +101,16 @@ export const Campus2D: React.FC<Campus2DProps> = ({
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
-      // Campus apron
+      // Campus apron (tinted cleanly by active Cleanroom Accent Theme)
       ctx.fillStyle = 'rgba(13, 24, 42, 0.9)';
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = accentRef.current || 'rgba(56, 189, 248, 0.45)';
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.roundRect(ox - 8, oy - 8, gw + 16, gh + 16, 12);
       ctx.fill();
       ctx.stroke();
+      ctx.globalAlpha = 1;
 
       const st = stateRef.current;
 
@@ -254,6 +273,62 @@ export const Campus2D: React.FC<Campus2DProps> = ({
             ctx.fillText(def.nickname, px + tileSize / 2, py + tileSize - 10);
           }
         }
+      }
+
+      // Diegetic Milestone 9 Reward Cues (cleanroom light sweep, contract halo pulse, silicon-wafer shimmer)
+      const cue = cueAnimRef.current;
+      if (cue) {
+        cue.age += dt;
+        const duration = 0.95;
+        const p = Math.min(1, cue.age / duration);
+        const alpha = (1 - p) * 0.42;
+        ctx.save();
+        if (reducedRef.current) {
+          ctx.strokeStyle =
+            cue.kind === 'contract_complete'
+              ? `rgba(251, 191, 36, ${alpha})`
+              : cue.kind === 'node_breakthrough'
+                ? `rgba(167, 139, 250, ${alpha})`
+                : `rgba(52, 211, 153, ${alpha})`;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(ox - 6, oy - 6, gw + 12, gh + 12);
+        } else if (cue.kind === 'clean_batch') {
+          // Subtle horizontal cleanroom laminar light sweep across campus apron
+          const sweepX = ox + p * gw;
+          const grad = ctx.createLinearGradient(sweepX - 54, 0, sweepX + 54, 0);
+          grad.addColorStop(0, 'rgba(52, 211, 153, 0)');
+          grad.addColorStop(0.5, `rgba(52, 211, 153, ${alpha * 0.7})`);
+          grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(ox, oy, gw, gh);
+        } else if (cue.kind === 'contract_complete') {
+          // Subtle golden-emerald halo pulse
+          const cx = ox + gw / 2;
+          const cy = oy + gh / 2;
+          const rad = 24 + p * Math.max(gw, gh) * 0.52;
+          ctx.strokeStyle = `rgba(251, 191, 36, ${alpha})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (cue.kind === 'node_breakthrough') {
+          // Crisp confetti-free concentric silicon-wafer optical diffraction shimmer
+          const cx = ox + gw / 2;
+          const cy = oy + gh / 2;
+          const rOuter = 30 + p * Math.max(gw, gh) * 0.56;
+          ctx.strokeStyle = `rgba(34, 211, 238, ${alpha})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(167, 139, 250, ${alpha * 0.9})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, Math.max(8, rOuter * 0.74), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+        if (p >= 1) cueAnimRef.current = null;
       }
     };
 

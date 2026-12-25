@@ -1,7 +1,10 @@
 import { computeCampaignScore } from './achievements';
+import { computeStreakMultiplier } from './gamification';
 import type { MacroPhaseId } from './macro';
+import { RUN_MUTATORS } from './mutators';
 import { type MedalTier, evaluateScenarioProgress } from './scenarios';
 import type { GameState, NodeTier } from './types';
+import { NODE_ORDER } from './yieldPhysics';
 
 export interface ChronicleSnapshot {
   quarter: number;
@@ -23,6 +26,24 @@ export interface InflectionMarker {
   tone: 'positive' | 'warning' | 'danger';
 }
 
+export interface FlowPacingDriver {
+  category: 'streak' | 'contract' | 'mutator' | 'rivalry';
+  label: string;
+  impactText: string;
+}
+
+export interface ChroniclePacingReadout {
+  masterySeries: number[]; // 0..100 composite mastery index per snapshot
+  tensionSeries: number[]; // 0..100 geopolitical tension per snapshot
+  peakStreakMultiplier: number;
+  contractsCompleted: number;
+  bestCleanBatchStreak: number;
+  bestTapeOutStreak: number;
+  bestCleanAuditStreak: number;
+  bestDiplomacyStreak: number;
+  drivers: FlowPacingDriver[];
+}
+
 export interface ChronicleReport {
   outcomeTitle: string;
   causeSummary: string;
@@ -35,6 +56,7 @@ export interface ChronicleReport {
   inflections: InflectionMarker[];
   rivalStandings: { name: string; valuationM: number; isPlayer: boolean; owned: boolean }[];
   snapshots: ChronicleSnapshot[];
+  pacing: ChroniclePacingReadout;
 }
 
 export function computePlayerValuationM(state: GameState): number {
@@ -169,6 +191,69 @@ export function buildChronicleReport(state: GameState): ChronicleReport {
               ? `Scaled cleanly to ${state.activeNode} at ${state.yieldBreakdown.yieldPct.toFixed(1)}% yield and ${state.marketShare.toFixed(1)}% global share.`
               : `Currently operating on ${state.activeNode} in ${state.macro.phase.replace('_', ' ')} macro cycle.`;
 
+  const streaks = state.streaks;
+  const bestCleanBatchStreak = streaks?.bestCleanBatch ?? 0;
+  const bestTapeOutStreak = streaks?.bestOnTimeTapeOut ?? 0;
+  const bestCleanAuditStreak = streaks?.bestCleanAudit ?? 0;
+  const bestDiplomacyStreak = streaks?.bestDiplomacyMomentum ?? 0;
+  const contractsCompleted = state.contractsCompleted ?? 0;
+  const peakStreakMultiplier = streaks ? computeStreakMultiplier(streaks) : 1;
+
+  const masterySeries = snapshots.map((s) => {
+    const nodeFactor = (NODE_ORDER.indexOf(s.activeNode) / Math.max(1, NODE_ORDER.length - 1)) * 35;
+    const yieldFactor = Math.min(45, s.yieldPct * 0.45);
+    const shareFactor = Math.min(20, s.marketShare * 0.45);
+    return Math.round(Math.max(5, Math.min(100, nodeFactor + yieldFactor + shareFactor)));
+  });
+  const tensionSeries = snapshots.map((s) => Math.round(s.tension));
+
+  const drivers: FlowPacingDriver[] = [];
+  if (bestCleanBatchStreak > 0) {
+    drivers.push({
+      category: 'streak',
+      label: `Clean Batch Streak (${bestCleanBatchStreak} Qtrs)`,
+      impactText: `+${bestCleanBatchStreak * 14} Score & sustained yield discipline`,
+    });
+  }
+  if (bestTapeOutStreak > 0) {
+    drivers.push({
+      category: 'streak',
+      label: `Cool Tape-Out Streak (${bestTapeOutStreak} SKUs)`,
+      impactText: `+${bestTapeOutStreak * 18} Score & unthrottled press acclaim`,
+    });
+  }
+  if (bestDiplomacyStreak > 0 || bestCleanAuditStreak >= 3) {
+    drivers.push({
+      category: 'streak',
+      label: `Clean Audit (${bestCleanAuditStreak}Q) · Diplomacy (${bestDiplomacyStreak}Q)`,
+      impactText: `${peakStreakMultiplier.toFixed(2)}x Peak Flow Multiplier`,
+    });
+  }
+  if (contractsCompleted > 0) {
+    drivers.push({
+      category: 'contract',
+      label: `${contractsCompleted} Dynamic Side Contract${contractsCompleted === 1 ? '' : 's'} Closed`,
+      impactText: `+${contractsCompleted * 35} Score & era bonus grants`,
+    });
+  }
+  if (state.nemesis) {
+    drivers.push({
+      category: 'rivalry',
+      label: `Nemesis Duel vs. ${state.nemesis.ceoName}`,
+      impactText: `${state.nemesis.playerPillarsWon}–${state.nemesis.nemesisPillarsWon} across Share, Node & Crown`,
+    });
+  }
+  for (const mId of state.activeMutators ?? []) {
+    const spec = RUN_MUTATORS[mId];
+    if (spec) {
+      drivers.push({
+        category: 'mutator',
+        label: `Mutator: ${spec.name}`,
+        impactText: spec.leaderboardExcluded ? 'Showcase Run' : `${spec.scoreMultiplier}x Score Mult`,
+      });
+    }
+  }
+
   return {
     outcomeTitle,
     causeSummary,
@@ -181,6 +266,17 @@ export function buildChronicleReport(state: GameState): ChronicleReport {
     inflections: inflections.slice(0, 8),
     rivalStandings,
     snapshots,
+    pacing: {
+      masterySeries,
+      tensionSeries,
+      peakStreakMultiplier,
+      contractsCompleted,
+      bestCleanBatchStreak,
+      bestTapeOutStreak,
+      bestCleanAuditStreak,
+      bestDiplomacyStreak,
+      drivers,
+    },
   };
 }
 

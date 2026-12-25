@@ -1,6 +1,7 @@
 import { computeCampaignScore } from './achievements';
 import { createInitialState, evaluateCampus } from './engine';
 import { DEFAULT_ENABLED_EXPANSIONS } from './expansions';
+import { createInitialStreakState } from './gamification';
 import type { GameState } from './types';
 
 export const SAVE_SCHEMA_VERSION = 6;
@@ -236,6 +237,19 @@ export function deserializeSave(
     storyFlags: Array.isArray(rawState.storyFlags) ? rawState.storyFlags : [],
     seenStoryBeatIds: Array.isArray(rawState.seenStoryBeatIds) ? rawState.seenStoryBeatIds : [],
     pendingStoryBeatId: typeof rawState.pendingStoryBeatId === 'string' ? rawState.pendingStoryBeatId : null,
+    streaks: rawState.streaks
+      ? { ...createInitialStreakState(), ...rawState.streaks }
+      : createInitialStreakState(),
+    lastQuarterTally: rawState.lastQuarterTally ?? null,
+    lastRewardCue: null,
+    rewardCueSeq: typeof rawState.rewardCueSeq === 'number' ? rawState.rewardCueSeq : 0,
+    sideContracts: Array.isArray(rawState.sideContracts) ? rawState.sideContracts : baseline.sideContracts,
+    contractsCompleted:
+      typeof rawState.contractsCompleted === 'number' ? rawState.contractsCompleted : 0,
+    lastContractEraOffered:
+      typeof rawState.lastContractEraOffered === 'number' ? rawState.lastContractEraOffered : 1,
+    activeMutators: Array.isArray(rawState.activeMutators) ? rawState.activeMutators : [],
+    nemesis: rawState.nemesis ?? baseline.nemesis,
   };
 
   // Re-evaluate live physics to ensure zero stale or NaN values

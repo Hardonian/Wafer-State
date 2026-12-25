@@ -65,6 +65,8 @@ interface Campus3DProps {
   selectedTool: BuildingType;
   selectedTile: { x: number; y: number } | null;
   recommendedBuild?: { type: BuildingType; x: number; y: number };
+  focusTile?: { x: number; y: number; seq: number } | null;
+  accentColorHex?: string;
   reducedMotion: boolean;
   cameraPreset: CameraPreset;
   qualityPreset: QualityPreset;
@@ -106,6 +108,8 @@ export const Campus3D: React.FC<Campus3DProps> = ({
   selectedTool,
   selectedTile,
   recommendedBuild,
+  focusTile = null,
+  accentColorHex = '#38bdf8',
   reducedMotion,
   cameraPreset,
   qualityPreset,
@@ -169,6 +173,14 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     }
   }, [cameraPreset]);
 
+  // Smooth camera jump to FlowCoach focus tile
+  useEffect(() => {
+    if (!focusTile) return;
+    const wPos = gridToWorld(focusTile.x, focusTile.y);
+    camTargetRef.current.panX = Math.max(-7, Math.min(7, wPos.x * 0.65));
+    camTargetRef.current.panZ = Math.max(-6, Math.min(6, wPos.z * 0.65));
+  }, [focusTile]);
+
   const threeRef = useRef<{
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
@@ -215,6 +227,9 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     steams: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[];
     popIns: { mesh: THREE.Object3D; age: number }[];
     shockwaves: { mesh: THREE.Mesh; age: number }[];
+    cleanSweeps: { mesh: THREE.Mesh; age: number }[];
+    lastCueSeq: number;
+    borderLine: THREE.LineSegments;
     knownBuildingKeys: Set<string>;
     rainDrops: THREE.LineSegments | null;
     hoverTile: { x: number; y: number } | null;
@@ -610,6 +625,9 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       steams: [],
       popIns: [],
       shockwaves: [],
+      cleanSweeps: [],
+      lastCueSeq: 0,
+      borderLine,
       knownBuildingKeys: new Set<string>(),
       rainDrops,
       hoverTile: null,
@@ -847,11 +865,11 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         if (p >= 1) ctx3.popIns.splice(i, 1);
       }
 
-      // Expanding holographic build/upgrade shockwave rings
+      // Expanding holographic build/upgrade/contract/wafer-shimmer shockwave rings
       for (let i = ctx3.shockwaves.length - 1; i >= 0; i--) {
         const sw = ctx3.shockwaves[i]!;
         sw.age += dt;
-        const p = sw.age / 0.65;
+        const p = sw.age / 0.75;
         if (p >= 1) {
           ctx3.shockwavesGroup.remove(sw.mesh);
           sw.mesh.geometry.dispose();
@@ -859,8 +877,24 @@ export const Campus3D: React.FC<Campus3DProps> = ({
           ctx3.shockwaves.splice(i, 1);
           continue;
         }
-        sw.mesh.scale.setScalar(0.6 + p * 2.6);
-        (sw.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.72;
+        sw.mesh.scale.setScalar(0.6 + p * 3.1);
+        (sw.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.65;
+      }
+
+      // Subtle cleanroom laminar light sweep bars across the campus deck
+      for (let i = ctx3.cleanSweeps.length - 1; i >= 0; i--) {
+        const cs = ctx3.cleanSweeps[i]!;
+        cs.age += dt;
+        const p = cs.age / 0.9;
+        if (p >= 1) {
+          ctx3.shockwavesGroup.remove(cs.mesh);
+          cs.mesh.geometry.dispose();
+          (cs.mesh.material as THREE.Material).dispose();
+          ctx3.cleanSweeps.splice(i, 1);
+          continue;
+        }
+        cs.mesh.position.x = -8.5 + p * 17.0;
+        (cs.mesh.material as THREE.MeshBasicMaterial).opacity = Math.sin(p * Math.PI) * 0.34;
       }
 
       // Smooth 3D hover reticle tracking cursor tile
@@ -1168,6 +1202,64 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     (ctx3.deckMesh.material as THREE.MeshStandardMaterial).color.setHex(theme.deckColor);
     (ctx3.apronMesh.material as THREE.MeshStandardMaterial).color.setHex(theme.apronColor);
     (ctx3.surroundMesh.material as THREE.MeshStandardMaterial).color.setHex(theme.surroundColor);
+    (ctx3.borderLine.material as THREE.LineBasicMaterial).color.set(accentColorHex || '#38bdf8');
+
+    // Diegetic Milestone 9 Reward Cues (cleanroom light sweep, contract halo pulse, silicon-wafer shimmer)
+    const cue = state.lastRewardCue;
+    if (cue && cue.seq !== ctx3.lastCueSeq) {
+      ctx3.lastCueSeq = cue.seq;
+      if (!reducedRef.current) {
+        if (cue.kind === 'clean_batch') {
+          const sweepBar = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.4, GRID_ROWS * TILE_PITCH + 1.2),
+            new THREE.MeshBasicMaterial({
+              color: 0x34d399,
+              transparent: true,
+              opacity: 0.32,
+              side: THREE.DoubleSide,
+            }),
+          );
+          sweepBar.rotation.x = -Math.PI / 2;
+          sweepBar.position.set(-8.5, 0.085, 0);
+          ctx3.shockwavesGroup.add(sweepBar);
+          ctx3.cleanSweeps.push({ mesh: sweepBar, age: 0 });
+        } else if (cue.kind === 'contract_complete') {
+          const halo = new THREE.Mesh(
+            new THREE.RingGeometry(1.4, 1.85, 36),
+            new THREE.MeshBasicMaterial({
+              color: 0xfbbf24,
+              transparent: true,
+              opacity: 0.65,
+              side: THREE.DoubleSide,
+            }),
+          );
+          halo.rotation.x = -Math.PI / 2;
+          halo.position.set(0, 0.1, 0);
+          ctx3.shockwavesGroup.add(halo);
+          ctx3.shockwaves.push({ mesh: halo, age: 0 });
+        } else if (cue.kind === 'node_breakthrough') {
+          // Confetti-free concentric silicon-wafer optical diffraction shimmer
+          for (const [idx, hex] of [
+            [0, 0x22d3ee],
+            [1, 0xa78bfa],
+          ] as const) {
+            const waferRing = new THREE.Mesh(
+              new THREE.RingGeometry(1.1 + idx * 0.65, 1.38 + idx * 0.65, 48),
+              new THREE.MeshBasicMaterial({
+                color: hex,
+                transparent: true,
+                opacity: 0.68,
+                side: THREE.DoubleSide,
+              }),
+            );
+            waferRing.rotation.x = -Math.PI / 2;
+            waferRing.position.set(0, 0.11 + idx * 0.01, 0);
+            ctx3.shockwavesGroup.add(waferRing);
+            ctx3.shockwaves.push({ mesh: waferRing, age: idx * 0.08 });
+          }
+        }
+      }
+    }
 
     if (state.activeWeather === 'quake') {
       ctx3.quakeIntensity = 0.65;
@@ -1426,6 +1518,7 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         selectedTile={selectedTile}
         recommendedBuild={recommendedBuild}
         reducedMotion={reducedMotion}
+        accentColorHex={accentColorHex}
         onTileClick={onTileClick}
       />
     );

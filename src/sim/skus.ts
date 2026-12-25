@@ -1,3 +1,8 @@
+import { evaluateSideContracts } from './contracts';
+import {
+  createInitialStreakState,
+  recordSkuTapeOutStreak,
+} from './gamification';
 import {
   COMPUTE_CLASSES,
   type ComputeClassId,
@@ -7,6 +12,7 @@ import {
   getEffectiveDieAreaCm2,
   getMemoryCostAndPerfBonus,
 } from './hardware';
+import { getMutatorModifiers } from './mutators';
 import { TECH_BY_ID } from './techTree';
 import type { GameState } from './types';
 import { NODE_ORDER, murphyPoissonYield } from './yieldPhysics';
@@ -383,8 +389,9 @@ export function launchNewSku(
     return { state, ok: false, message: `Research ${reqName} in the Frontier Horizons branch first.` };
   }
 
-  // Snappy Hardware-Tycoon-inspired cadence ($18M tape-out lets players ship 1st flagship SKU by Q3-Q4)
-  const tapeOutCostM = 18;
+  // Snappy Hardware-Tycoon-inspired cadence ($18M tape-out; $8M under Lean Bootstrapper mutator)
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const tapeOutCostM = mutMod.skuTapeOutCostM;
   if (state.cashM < tapeOutCostM) {
     return { state, ok: false, message: `Need $${tapeOutCostM}M for mask tape-out.` };
   }
@@ -439,7 +446,10 @@ export function launchNewSku(
     msrpMultiplier: opts.msrpMultiplier ?? 1.0,
     allocation: opts.allocation ?? (opts.computeClass === 'defense_rad_hard' ? 'defense' : opts.computeClass === 'orbital_space_node' ? 'space' : 'cloud'),
     rmaBufferPct: 5,
-    launchHype: Math.min(100, Math.round(62 + pressReview.overallScore * 3.8)),
+    launchHype: Math.min(
+      100,
+      Math.round(62 + pressReview.overallScore * 3.8 + mutMod.skuHypeBonus),
+    ),
     benchmarkCrown:
       NODE_ORDER.indexOf(state.activeNode) >= 3 &&
       binSplit.flagshipPct >= 42 &&
@@ -458,25 +468,65 @@ export function launchNewSku(
   fabSet.add('m7_thermal_throttling');
   fabSet.add('m7_driver_ecosystem');
 
+  const nextStreaks = recordSkuTapeOutStreak(
+    state.streaks ?? createInitialStreakState(),
+    pressReview,
+  );
+
+  const draftAfterLaunch: GameState = {
+    ...state,
+    cashM: Number((state.cashM - tapeOutCostM).toFixed(1)),
+    skus: [newSku, ...state.skus],
+    streaks: nextStreaks,
+    unlockedFabipedia: Array.from(fabSet),
+    visualCues: [
+      {
+        id: `cue_sku_${newSku.id}`,
+        x: 2,
+        y: 2,
+        text: `${codename} ${pressReview.overallScore}/10!`,
+        tone: pressReview.overallScore >= 7.5 ? 'positive' : 'warning',
+        quarter: state.quarter,
+      },
+    ],
+  };
+
+  const contractRes = evaluateSideContracts(draftAfterLaunch, { newlyLaunchedSku: newSku });
+  const hasContractWin = contractRes.completedNow.length > 0;
+  const nextCueSeq = (state.rewardCueSeq ?? 0) + (hasContractWin ? 1 : 0);
+  const updatedSkusWithHype =
+    contractRes.pressHypeBonus > 0
+      ? draftAfterLaunch.skus.map((s, idx) =>
+          idx === 0
+            ? { ...s, launchHype: Math.min(100, s.launchHype + contractRes.pressHypeBonus) }
+            : s,
+        )
+      : draftAfterLaunch.skus;
+
   return {
     ok: true,
     pressReview,
     message: `${codename} reviewed ${pressReview.overallScore}/10 by ${pressReview.outletName} — ${pressReview.bottleneckVerdict}`,
     state: {
-      ...state,
-      cashM: Number((state.cashM - tapeOutCostM).toFixed(1)),
-      skus: [newSku, ...state.skus],
-      unlockedFabipedia: Array.from(fabSet),
-      visualCues: [
-        {
-          id: `cue_sku_${newSku.id}`,
-          x: 2,
-          y: 2,
-          text: `${codename} ${pressReview.overallScore}/10!`,
-          tone: pressReview.overallScore >= 7.5 ? 'positive' : 'warning',
-          quarter: state.quarter,
-        },
-      ],
+      ...draftAfterLaunch,
+      cashM: Number((draftAfterLaunch.cashM + contractRes.cashDeltaM).toFixed(1)),
+      rdPoints: Number((draftAfterLaunch.rdPoints + contractRes.rdDelta).toFixed(1)),
+      marketShare: Number(
+        Math.max(1, Math.min(95, draftAfterLaunch.marketShare + contractRes.marketShareDelta)).toFixed(1),
+      ),
+      skus: updatedSkusWithHype,
+      sideContracts: contractRes.nextContracts,
+      contractsCompleted:
+        (draftAfterLaunch.contractsCompleted ?? 0) + contractRes.completedNow.length,
+      rewardCueSeq: nextCueSeq,
+      lastRewardCue: hasContractWin
+        ? {
+            kind: 'contract_complete',
+            quarter: state.quarter,
+            seq: nextCueSeq,
+            label: contractRes.completedNow[0]!.title,
+          }
+        : draftAfterLaunch.lastRewardCue,
     },
   };
 }
