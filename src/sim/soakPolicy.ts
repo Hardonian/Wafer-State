@@ -190,6 +190,7 @@ export function runHeadlessCampaign(options: {
     }
     if (strategy !== 'diplomacy_defensive') {
       for (const t of TECH_TREE) {
+        if (t.branch === 'frontier') continue;
         if (canResearchTech(t.id, state.unlockedTechs, state.rdPoints).ok) {
           state = researchTech(state, t.id).state;
         }

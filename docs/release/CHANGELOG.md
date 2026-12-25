@@ -1,6 +1,13 @@
 # Changelog — Wafer State
 
-All notable milestones leading to Release Candidate `v1.0.0-rc1`.
+All notable milestones leading to Release Candidate `v1.0.0-rc1` and Expansion 1 (`v1.1.0-exp1`).
+
+## [1.1.0-exp1] — Milestone 9: Year-1 Content Roadmap, Expansion Architecture & *Frontier Horizons*
+- **Year-1 Content Roadmap & Modular Expansion Pack Registry:** Added `docs/CONTENT_ROADMAP.md` and toggleable `EXPANSION_PACKS` (`src/sim/expansions.ts`) inside Setup → **Expansions & JSON Mods** without disturbing core balance or save compatibility (`v1–v5 → v6`).
+- **Acts IV & V + Branching Narrative Story Beats:** Added *Act IV: The Angstrom & Photonics Shift*, *Act V: Cislunar Quantum Horizon*, 4 Frontier Challenge Scenarios (14 total handcrafted campaigns), and character-driven Story Transmissions (`src/sim/storyBeats.ts`, `StoryBeatModal.tsx`) with persistent `storyFlags`.
+- **2 New Frontier Corridors & 3D Themes:** *Alpine Quantum Valley* (glacial sapphire lighting, +28% cryo-cooling) and *Lunar Helium Ridge* (crater basalt & permanent orbital starfield, -22% hard-vacuum defect density).
+- **Sub-1nm Process Nodes & 5th Tech Branch:** Added `1.0nm` Photonic Angstrom & `0.7nm` Cryo-Quantum nodes (`NODE_ORDER` = 9) and 8-node **Frontier Horizons** tech branch spanning Silicon Photonics, Co-Packaged Optics, Neuromorphic Robotics, Cryo-Quantum Qubits, and Lunar Regolith Refining (`30` total techs).
+- **Expanded World & Encyclopedia:** Added 4 Frontier Compute Classes (`10` total), +4 Frontier Mega-Corps (`15` total), +4 Characters (`24` total), +2 Principal Scientists (`10` total), +6 Frontier Events (`20` total), and **+20 Fabipedia Science Cards** (`72 → 92`) with 100% EN/ES/JA/ZH key parity (`159` keys each).
 
 ## [1.0.0-rc1] — Milestone 8: RC1 QA, Balance, Hardening & AAA Ship Gate
 - **Difficulty & Regional Calibration:** Tuned Standard and Mogul curves and regional baselines; verified across 10,080 headless seeded 40-quarter campaigns (Cozy ~84–90%, Standard ~64–72%, Mogul ~28–38%, regional max/min ratio <= 1.4x, zero NaN/Infinity/crashes).

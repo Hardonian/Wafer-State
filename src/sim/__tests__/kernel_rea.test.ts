@@ -197,8 +197,8 @@ describe('Milestone 7: Packed Typed-Array Kernel, WFS1 Binary CRC32 Codec & Clea
     expect(auto.quartersAdvanced).toBeLessThanOrEqual(8);
     expect(auto.stopReason.length).toBeGreaterThan(0);
 
-    // All 4 new Milestone 7 Fabipedia entries exist and total is 72
-    expect(FABIPEDIA_ENTRIES.length).toBe(72);
+    // All 4 new Milestone 7 Fabipedia entries exist and total is 92 (with Expansion 1)
+    expect(FABIPEDIA_ENTRIES.length).toBe(92);
     expect(FABIPEDIA_BY_ID['m7_thermal_throttling']).toBeDefined();
     expect(FABIPEDIA_BY_ID['m7_driver_ecosystem']).toBeDefined();
     expect(FABIPEDIA_BY_ID['m7_brinkmanship_thresholds']).toBeDefined();

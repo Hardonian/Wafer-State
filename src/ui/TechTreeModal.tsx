@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check, HelpCircle, Lock, X } from 'lucide-react';
+import { isExpansionEnabled } from '../sim/expansions';
 import { TECH_BY_ID, TECH_TREE, canResearchTech } from '../sim/techTree';
 import type { GameState, TechBranch } from '../sim/types';
 
@@ -36,6 +37,12 @@ const BRANCH_META: { id: TechBranch; title: string; subtitle: string; accent: st
     subtitle: 'LEO silicon, zero-G crystals & Orbital AI',
     accent: 'text-sky-300 border-sky-400/40',
   },
+  {
+    id: 'frontier',
+    title: 'Frontier Horizons (Exp 1)',
+    subtitle: '1.0nm Photonics, 0.7nm Cryo-Quantum, Robotics & Lunar',
+    accent: 'text-fuchsia-300 border-fuchsia-400/40',
+  },
 ];
 
 export const TechTreeModal: React.FC<TechTreeModalProps> = ({
@@ -49,7 +56,7 @@ export const TechTreeModal: React.FC<TechTreeModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-md sm:p-5">
-      <div className="flex max-h-[92dvh] w-full max-w-6xl flex-col rounded-2xl border border-cyan-400/35 bg-[#0b1322] shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-7xl flex-col rounded-2xl border border-cyan-400/35 bg-[#0b1322] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-6">
           <div>
@@ -73,9 +80,13 @@ export const TechTreeModal: React.FC<TechTreeModalProps> = ({
           </button>
         </div>
 
-        {/* 4 Branches */}
-        <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-4 md:grid-cols-2 xl:grid-cols-4 sm:p-5">
-          {BRANCH_META.map((br) => {
+        {/* Tech Branches (4 Core + 5th Frontier Horizons Branch when Expansion 1 active) */}
+        <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-4 md:grid-cols-2 xl:grid-cols-5 sm:p-5">
+          {BRANCH_META.filter(
+            (br) =>
+              br.id !== 'frontier' ||
+              isExpansionEnabled(state.enabledExpansions, 'exp1_frontier_horizons'),
+          ).map((br) => {
             const nodes = TECH_TREE.filter((t) => t.branch === br.id);
             return (
               <div

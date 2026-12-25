@@ -25,11 +25,16 @@ import {
   getDailyChallengeSpec,
 } from '../sim/challenges';
 import {
+  DEFAULT_ENABLED_EXPANSIONS,
+  EXPANSION_PACKS,
+  isExpansionEnabled,
+} from '../sim/expansions';
+import {
   BUILTIN_EXAMPLE_MOD_PACK,
   type CustomModPack,
   validateModPackJson,
 } from '../sim/mods';
-import { REGION_LIST } from '../sim/regions';
+import { ALL_REGION_LIST, REGION_LIST } from '../sim/regions';
 import type { PersistentProfile } from '../sim/save';
 import type { DifficultyId, RegionId } from '../sim/types';
 
@@ -44,6 +49,7 @@ interface SetupModalProps {
     seedCode: string;
     scenarioId?: CampaignOrScenarioId;
     modPack?: CustomModPack | null;
+    enabledExpansions?: string[];
   }) => void;
   onOpenFabipedia: (entryId?: string) => void;
 }
@@ -64,6 +70,30 @@ export const SetupModal: React.FC<SetupModalProps> = ({
   );
   const [modJsonInput, setModJsonInput] = useState('');
   const [modError, setModError] = useState<string | null>(null);
+  const [enabledExpansions, setEnabledExpansions] = useState<string[]>([
+    ...DEFAULT_ENABLED_EXPANSIONS,
+  ]);
+
+  const frontierEnabled = isExpansionEnabled(enabledExpansions, 'exp1_frontier_horizons');
+  const visibleRegions = frontierEnabled ? ALL_REGION_LIST : REGION_LIST;
+  const visibleActs = CAMPAIGN_ACTS.filter(
+    (a) => !a.expansionId || isExpansionEnabled(enabledExpansions, a.expansionId),
+  );
+  const visibleScenarios = CHALLENGE_SCENARIOS.filter(
+    (s) => !s.expansionId || isExpansionEnabled(enabledExpansions, s.expansionId),
+  );
+
+  const toggleExpansion = (packId: string) => {
+    if (packId === 'core_v1') return;
+    setEnabledExpansions((prev) => {
+      const has = prev.includes(packId);
+      const next = has ? prev.filter((id) => id !== packId) : [...prev, packId];
+      if (has && (regionId === 'alpine-quantum' || regionId === 'lunar-ridge')) {
+        setRegionId('pacific-island');
+      }
+      return next;
+    });
+  };
 
   const daily = getDailyChallengeSpec();
   const dailyBest = profile.dailyScores.find((d) => d.dateKey === daily.dateKey);
@@ -112,13 +142,13 @@ export const SetupModal: React.FC<SetupModalProps> = ({
           )}
         </div>
 
-        {/* Top-Level Mode Tabs: Freeplay / 3-Act Story / 5 Scenarios / Custom Mod Loader */}
+        {/* Top-Level Mode Tabs: Freeplay / Story Campaign / Scenarios / Expansions & Mods */}
         <div className="mt-4 flex gap-1.5 overflow-x-auto no-scrollbar border-b border-slate-800 pb-2.5">
           {[
             { id: 'freeplay', label: 'Freeplay & Daily', icon: Sparkles },
-            { id: 'acts', label: '3-Act Story Campaign', icon: BookOpen },
-            { id: 'scenarios', label: '5 Challenge Scenarios', icon: Trophy },
-            { id: 'mods', label: 'JSON Mod Loader', icon: FileCode2 },
+            { id: 'acts', label: `Story Campaign (${visibleActs.length} Acts)`, icon: BookOpen },
+            { id: 'scenarios', label: `${visibleScenarios.length} Challenge Scenarios`, icon: Trophy },
+            { id: 'mods', label: 'Expansions & JSON Mods', icon: FileCode2 },
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -139,18 +169,29 @@ export const SetupModal: React.FC<SetupModalProps> = ({
           })}
         </div>
 
-        {/* 3-ACT STORY CAMPAIGN TAB */}
+        {/* 5-ACT STORY CAMPAIGN TAB */}
         {setupTab === 'acts' && (
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-            {CAMPAIGN_ACTS.map((act) => (
+            {visibleActs.map((act) => (
               <div
                 key={act.id}
-                className="flex flex-col justify-between rounded-xl border border-cyan-400/35 bg-slate-900/80 p-3.5"
+                className={`flex flex-col justify-between rounded-xl border p-3.5 ${
+                  act.expansionId === 'exp1_frontier_horizons'
+                    ? 'border-violet-400/45 bg-violet-950/20'
+                    : 'border-cyan-400/35 bg-slate-900/80'
+                }`}
               >
                 <div>
-                  <span className="rounded-full bg-cyan-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-200">
-                    ACT {act.actNumber} · {act.quartersLimit} QTRS
-                  </span>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="rounded-full bg-cyan-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-200">
+                      ACT {act.actNumber} · {act.quartersLimit} QTRS
+                    </span>
+                    {act.expansionId === 'exp1_frontier_horizons' && (
+                      <span className="rounded-full bg-violet-500/25 px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-violet-200">
+                        EXPANSION 1
+                      </span>
+                    )}
+                  </div>
                   <h3 className="mt-2 text-sm font-extrabold text-white">{act.title}</h3>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{act.briefing}</p>
                   <ul className="mt-2 space-y-1 text-[10.5px] text-emerald-300">
@@ -168,6 +209,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                       challengeMode: 'standard_campaign',
                       seedCode: act.defaultSeedCode,
                       scenarioId: act.id,
+                      enabledExpansions,
                     })
                   }
                   className="mt-3 min-h-[40px] w-full rounded-xl border border-cyan-300/60 bg-gradient-to-r from-cyan-600 to-sky-600 text-xs font-extrabold text-white hover:brightness-110"
@@ -179,17 +221,24 @@ export const SetupModal: React.FC<SetupModalProps> = ({
           </div>
         )}
 
-        {/* 5 CHALLENGE SCENARIOS TAB */}
+        {/* CHALLENGE SCENARIOS TAB */}
         {setupTab === 'scenarios' && (
           <div className="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            {CHALLENGE_SCENARIOS.map((sc) => (
+            {visibleScenarios.map((sc) => (
               <div
                 key={sc.id}
                 className="flex flex-col justify-between rounded-xl border border-slate-700/80 bg-slate-900/80 p-3.5"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-extrabold text-white">{sc.title}</span>
+                    <span className="text-sm font-extrabold text-white">
+                      {sc.title}{' '}
+                      {sc.expansionId === 'exp1_frontier_horizons' && (
+                        <span className="ml-1 rounded bg-violet-500/25 px-1.5 py-0.5 font-mono text-[9px] text-violet-200">
+                          EXP 1
+                        </span>
+                      )}
+                    </span>
                     <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
                       {sc.quartersLimit}Q · Gold {sc.medals.goldScore}
                     </span>
@@ -208,6 +257,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                       challengeMode: 'standard_campaign',
                       seedCode: sc.defaultSeedCode,
                       scenarioId: sc.id,
+                      enabledExpansions,
                     })
                   }
                   className="mt-3 min-h-[38px] w-full rounded-lg border border-amber-400/50 bg-amber-600/75 text-xs font-bold text-white hover:bg-amber-500"
@@ -219,9 +269,54 @@ export const SetupModal: React.FC<SetupModalProps> = ({
           </div>
         )}
 
-        {/* SAFE SANDBOXED JSON MOD LOADER TAB */}
+        {/* EXPANSION PACK MANAGER + SAFE SANDBOXED JSON MOD LOADER TAB */}
         {setupTab === 'mods' && (
-          <div className="mt-4 space-y-3 rounded-xl border border-violet-400/35 bg-slate-900/80 p-4">
+          <div className="mt-4 space-y-4">
+            {/* Modular Expansion Pack Registry */}
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              {EXPANSION_PACKS.map((pack) => {
+                const active = enabledExpansions.includes(pack.id);
+                return (
+                  <div
+                    key={pack.id}
+                    className={`rounded-xl border p-3.5 ${
+                      active
+                        ? 'border-cyan-400/50 bg-cyan-950/20'
+                        : 'border-slate-800 bg-slate-900/60 opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="rounded-full bg-violet-500/20 px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-violet-200">
+                          {pack.eraBadge} · v{pack.version}
+                        </span>
+                        <h3 className="mt-1.5 text-sm font-extrabold text-white">{pack.title}</h3>
+                        <p className="text-[11px] text-cyan-300">{pack.subtitle}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={pack.lockedCore}
+                        onClick={() => toggleExpansion(pack.id)}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-extrabold ${
+                          active
+                            ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                            : 'border-slate-600 bg-slate-800 text-slate-300'
+                        } disabled:opacity-70`}
+                      >
+                        {pack.lockedCore ? 'Core Active' : active ? 'Enabled' : 'Enable'}
+                      </button>
+                    </div>
+                    <ul className="mt-2 space-y-0.5 text-[10.5px] text-slate-300">
+                      {pack.highlights.map((h) => (
+                        <li key={h}>• {h}</li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+
+          <div className="space-y-3 rounded-xl border border-violet-400/35 bg-slate-900/80 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-white">
@@ -241,6 +336,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                     challengeMode: 'standard_campaign',
                     seedCode: BUILTIN_EXAMPLE_MOD_PACK.scenario!.seedCode,
                     modPack: BUILTIN_EXAMPLE_MOD_PACK,
+                    enabledExpansions,
                   });
                 }}
                 className="min-h-[38px] rounded-lg border border-emerald-400/55 bg-emerald-600/80 px-3 text-xs font-extrabold text-white hover:bg-emerald-500"
@@ -276,12 +372,14 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                   challengeMode: 'standard_campaign',
                   seedCode: res.pack.scenario?.seedCode ?? 'MOD-CUSTOM-01',
                   modPack: res.pack,
+                  enabledExpansions,
                 });
               }}
               className="min-h-[42px] w-full rounded-xl border border-violet-400/60 bg-violet-600/80 text-xs font-extrabold text-white hover:bg-violet-500 disabled:opacity-40"
             >
               Validate &amp; Launch Custom JSON Pack
             </button>
+          </div>
           </div>
         )}
 
@@ -375,7 +473,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
               </div>
 
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                {REGION_LIST.map((r) => {
+                {visibleRegions.map((r) => {
                   const selected = regionId === r.id;
                   return (
                     <div
@@ -506,6 +604,7 @@ export const SetupModal: React.FC<SetupModalProps> = ({
                 difficulty: challengeMode === 'daily_challenge' ? daily.difficulty : difficulty,
                 challengeMode,
                 seedCode: challengeMode === 'daily_challenge' ? daily.seedCode : formatShareableSeed(seedCode),
+                enabledExpansions,
               })
             }
             className="flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-300/70 bg-gradient-to-r from-cyan-600 via-sky-600 to-indigo-600 px-6 py-2.5 text-sm font-extrabold text-white shadow-[0_0_28px_rgba(34,211,238,0.3)] transition hover:brightness-110 active:scale-[0.98]"

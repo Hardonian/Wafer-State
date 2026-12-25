@@ -208,8 +208,8 @@ describe('Milestone 4: Characters, Scientists, GPU Die-Binning, Supply Chain, Lo
     expect(hush.state.auditHeat).toBeLessThan(deal.state.auditHeat);
   });
 
-  it('links every new tech, corp, op, compute class, material, backroom deal, and character to valid Fabipedia entries (72 total)', () => {
-    expect(FABIPEDIA_ENTRIES.length).toBe(72);
+  it('links every new tech, corp, op, compute class, material, backroom deal, and character to valid Fabipedia entries (92 total)', () => {
+    expect(FABIPEDIA_ENTRIES.length).toBe(92);
     const s = createInitialState({ regionId: 'pacific-island', seed: 909 });
     for (const t of TECH_TREE) expect(FABIPEDIA_BY_ID[t.fabipediaId]).toBeDefined();
     for (const c of s.corps) expect(FABIPEDIA_BY_ID[c.fabipediaId]).toBeDefined();

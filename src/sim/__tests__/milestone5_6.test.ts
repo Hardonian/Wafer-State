@@ -57,9 +57,9 @@ describe('Milestone 5: Autonomous Rival AI, Macro Economy, 3-Act Campaign, Chron
     expect(seen.size).toBeGreaterThanOrEqual(3);
   });
 
-  it('supports all 3 Campaign Acts and 5 Challenge Scenarios with Bronze/Silver/Gold medal evaluation', () => {
-    expect(CAMPAIGN_ACTS.length).toBe(3);
-    expect(CHALLENGE_SCENARIOS.length).toBe(5);
+  it('supports all 5 Campaign Acts and 9 Challenge Scenarios with Bronze/Silver/Gold medal evaluation', () => {
+    expect(CAMPAIGN_ACTS.length).toBe(5);
+    expect(CHALLENGE_SCENARIOS.length).toBe(9);
     for (const sc of ALL_SCENARIOS) {
       expect(FABIPEDIA_BY_ID[sc.fabipediaId]).toBeDefined();
     }
@@ -140,7 +140,7 @@ describe('Milestone 5: Autonomous Rival AI, Macro Economy, 3-Act Campaign, Chron
   });
 });
 
-describe('Milestone 6: i18n Key Completeness, v1->v5 Save Migration, 72 Fabipedia & Headless Audio/Haptics', () => {
+describe('Milestone 6: i18n Key Completeness, v1->v6 Save Migration, 92 Fabipedia & Headless Audio/Haptics', () => {
   it('verifies 100% i18n key parity across en/es/ja/zh with zero broken keys', () => {
     const audit = auditLocaleCompleteness();
     expect(audit.ok).toBe(true);
@@ -150,7 +150,7 @@ describe('Milestone 6: i18n Key Completeness, v1->v5 Save Migration, 72 Fabipedi
     expect(t('zh', 'hud.fabipedia')).toBeTruthy();
   });
 
-  it('migrates legacy v1 saves cleanly to v5 with Macro, World Wire, and Chronicle intact', () => {
+  it('migrates legacy v1 saves cleanly to v6 with Macro, World Wire, Expansion & Chronicle intact', () => {
     const fresh = createInitialState({ regionId: 'pacific-island', seed: 12 });
     const legacyV1 = JSON.stringify({
       schemaVersion: 1,
@@ -165,15 +165,15 @@ describe('Milestone 6: i18n Key Completeness, v1->v5 Save Migration, 72 Fabipedi
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.migrated).toBe(true);
-      expect(res.envelope.schemaVersion).toBe(5);
+      expect(res.envelope.schemaVersion).toBe(6);
       expect(res.envelope.state.macro.phase).toBe('balanced_growth');
       expect(res.envelope.state.corps.length).toBe(11);
       expect(res.envelope.state.chronicle.length).toBeGreaterThanOrEqual(1);
     }
   });
 
-  it('has 72 valid Fabipedia entries and runs headless audio & haptics with zero errors', () => {
-    expect(FABIPEDIA_ENTRIES.length).toBe(72);
+  it('has 92 valid Fabipedia entries and runs headless audio & haptics with zero errors', () => {
+    expect(FABIPEDIA_ENTRIES.length).toBe(92);
     expect(() => {
       soundEngine.setMuted(false);
       soundEngine.setVolumes({ master: 0.7, sfx: 0.8, ambience: 0.3 });

@@ -25,6 +25,7 @@ import {
   placeBuilding,
   researchTech,
   resolveEvent,
+  resolveStoryBeat,
   selectActiveNode,
   takeEmergencyBridgeLoan,
   upgradeBuilding,
@@ -67,6 +68,7 @@ import { EventModal } from './ui/EventModal';
 import { FabipediaDrawer } from './ui/FabipediaDrawer';
 import { GrandStrategyDrawer, type StrategyTabId } from './ui/GrandStrategyDrawer';
 import { SetupModal } from './ui/SetupModal';
+import { StoryBeatModal } from './ui/StoryBeatModal';
 import { TechTreeModal } from './ui/TechTreeModal';
 import { TelemetrySidebar } from './ui/TelemetrySidebar';
 import { TileInspector } from './ui/TileInspector';
@@ -222,6 +224,7 @@ export const App: React.FC = () => {
       seedCode: string;
       scenarioId?: CampaignOrScenarioId;
       modPack?: CustomModPack | null;
+      enabledExpansions?: string[];
     }) => {
       const fresh = createInitialState({
         regionId: opts.regionId,
@@ -230,6 +233,7 @@ export const App: React.FC = () => {
         seedCode: opts.seedCode,
         scenarioId: opts.scenarioId,
         modPack: opts.modPack,
+        enabledExpansions: opts.enabledExpansions,
         persistentFabipedia: profile.discoveredFabipedia,
         persistentAchievements: profile.unlockedAchievements,
       });
@@ -293,7 +297,7 @@ export const App: React.FC = () => {
   );
 
   const handleNextQuarter = useCallback(() => {
-    if (state.status !== 'playing' || state.pendingEvent) return;
+    if (state.status !== 'playing' || state.pendingEvent || state.pendingStoryBeatId) return;
     // Save compact WFS1 binary snapshot into rollback ring (last 6 quarters)
     const snap = encodeBinarySnapshot(state, profile);
     setRollbackRing((prev) => [...prev.slice(-5), snap]);
@@ -308,7 +312,7 @@ export const App: React.FC = () => {
   }, [commitState, profile, state]);
 
   const handleAdvance4 = useCallback(() => {
-    if (state.status !== 'playing' || state.pendingEvent) return;
+    if (state.status !== 'playing' || state.pendingEvent || state.pendingStoryBeatId) return;
     const snap = encodeBinarySnapshot(state, profile);
     setRollbackRing((prev) => [...prev.slice(-5), snap]);
     const res = advanceMultipleQuarters(state, 4);
@@ -324,7 +328,7 @@ export const App: React.FC = () => {
   }, [commitState, profile, pushToast, state]);
 
   const handleAutoStep = useCallback(() => {
-    if (state.status !== 'playing' || state.pendingEvent) return;
+    if (state.status !== 'playing' || state.pendingEvent || state.pendingStoryBeatId) return;
     const snap = encodeBinarySnapshot(state, profile);
     setRollbackRing((prev) => [...prev.slice(-5), snap]);
     const res = advanceUntilAlert(state, 8);
@@ -436,7 +440,7 @@ export const App: React.FC = () => {
         setSelectedTile(null);
         return;
       }
-      if (showSetup || state.pendingEvent) return;
+      if (showSetup || state.pendingEvent || state.pendingStoryBeatId) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -1034,6 +1038,18 @@ export const App: React.FC = () => {
       <EventModal
         state={state}
         onResolve={handleResolveEvent}
+        onOpenFabipedia={openFabipedia}
+      />
+
+      <StoryBeatModal
+        state={state}
+        onResolve={(idx) => {
+          const res = resolveStoryBeat(state, idx);
+          if (!res.ok) return;
+          commitState(res.state);
+          sfx.play('tech');
+          pushToast('info', res.message);
+        }}
         onOpenFabipedia={openFabipedia}
       />
 

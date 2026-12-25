@@ -982,7 +982,8 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     if (!ctx3) return;
 
     const theme = getRegionLightingTheme(state.regionId);
-    const inSpaceEra = state.unlockedTechs.includes('space_leo_sat');
+    const inSpaceEra =
+      state.unlockedTechs.includes('space_leo_sat') || state.regionId === 'lunar-ridge';
     ctx3.scene.background = new THREE.Color(inSpaceEra ? 0x040712 : theme.bg);
     ctx3.scene.fog = new THREE.FogExp2(inSpaceEra ? 0x050918 : theme.fog, 0.015);
     ctx3.sunLight.color.setHex(theme.sunColor);

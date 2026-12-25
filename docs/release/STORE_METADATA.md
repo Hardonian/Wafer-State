@@ -2,7 +2,7 @@
 
 ## 1. Exact Short Blurb (204 Characters)
 
-> Build a 3D semiconductor megafab, master real chip-yield physics, balance water, power, cooling & geopolitics, shrink to 1.4nm High-NA, and collect all 72 Fabipedia science cards. Zero ads, pure strategy.
+> Build a 3D semiconductor megafab, master real chip-yield physics, balance water, power, cooling & geopolitics, shrink to 1.4nm High-NA, and collect all 92 Fabipedia science cards. Zero ads, pure strategy.
 
 *(204 characters exact; zero real-company trademarks.)*
 
@@ -20,7 +20,7 @@
 ## 3. Google Play Store Copy
 
 - **Short Description (79 chars):** `Build a 3D chip megafab, beat AI rivals, master yield physics & launch to orbit.`
-- **Full Description:** Play the complete desktop semiconductor grand-strategy tycoon on Android with touch pinch/orbit controls, haptic feedback, portable JSON & WFS1 binary cross-saves with Steam/Web, 72 plain-English Fabipedia cards, and 100% offline single-player freedom.
+- **Full Description:** Play the complete desktop semiconductor grand-strategy tycoon on Android with touch pinch/orbit controls, haptic feedback, portable JSON & WFS1 binary cross-saves with Steam/Web, 92 plain-English Fabipedia cards, 5-Act Campaign, and 100% offline single-player freedom.
 
 ## 4. Offline-First Privacy Policy (Zero Tracking)
 
@@ -33,4 +33,4 @@ Wafer State collects **zero** personal information, uses **zero** analytics or a
 3. **Grand Strategy Command Deck:** Living AI Mega-Corps roster with M&A takeover bids, Covert Ops Suspicion meter, and Backroom Audit Exposure.
 4. **3-Act Story Campaign & Scenarios:** Setup screen highlighting Act I–III briefings, Bronze/Silver/Gold medals, and JSON Mod Loader.
 5. **Executive Chronicle Post-Mortem:** Rival valuation comparison bars, yield/valuation sparklines, inflection markers, and shareable seed export.
-6. **72-Entry Collectible Fabipedia & WCAG AA Settings:** Plain-English physics card alongside Colorblind, Text Scale, Quality Preset, and Audio Mix sliders.
+6. **92-Entry Collectible Fabipedia & WCAG AA Settings:** Plain-English physics card alongside Colorblind, Text Scale, Quality Preset, and Audio Mix sliders.

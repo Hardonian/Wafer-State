@@ -598,27 +598,40 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                 </div>
 
                 <div className="grid grid-cols-2 gap-1.5">
-                  {COMPUTE_CLASS_LIST.map((cc) => (
-                    <button
-                      key={cc.id}
-                      type="button"
-                      onClick={() => {
-                        setSkuClass(cc.id);
-                        setSkuLayout(cc.defaultLayout);
-                        setSkuMem(cc.defaultMemory);
-                      }}
-                      className={`rounded-lg border p-2 text-left text-xs transition ${
-                        skuClass === cc.id
-                          ? 'border-cyan-400 bg-cyan-500/20 text-white'
-                          : 'border-slate-800 bg-slate-950/70 text-slate-300'
-                      }`}
-                    >
-                      <div className="font-bold">{cc.nickname}</div>
-                      <div className="text-[10px] text-slate-400">
-                        {cc.baseDieAreaMm2}mm² · {cc.defaultTdpWatts}W
-                      </div>
-                    </button>
-                  ))}
+                  {COMPUTE_CLASS_LIST.map((cc) => {
+                    const locked =
+                      (cc.requiresTechId && !state.unlockedTechs.includes(cc.requiresTechId)) ||
+                      (cc.requiresSpaceTech && !state.unlockedTechs.includes('space_leo_sat')) ||
+                      (cc.requiresDefenseTier && state.defenseTier < cc.requiresDefenseTier);
+                    return (
+                      <button
+                        key={cc.id}
+                        type="button"
+                        onClick={() => {
+                          setSkuClass(cc.id);
+                          setSkuLayout(cc.defaultLayout);
+                          setSkuMem(cc.defaultMemory);
+                        }}
+                        className={`rounded-lg border p-2 text-left text-xs transition ${
+                          skuClass === cc.id
+                            ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                            : 'border-slate-800 bg-slate-950/70 text-slate-300'
+                        } ${locked ? 'opacity-70' : ''}`}
+                      >
+                        <div className="flex items-center justify-between gap-1 font-bold">
+                          <span className="truncate">{cc.nickname}</span>
+                          {cc.requiresTechId && (
+                            <span className="shrink-0 rounded bg-fuchsia-500/20 px-1 py-0.2 font-mono text-[8.5px] text-fuchsia-200">
+                              {locked ? 'LOCKED' : 'EXP1'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {cc.baseDieAreaMm2}mm² · {cc.defaultTdpWatts}W
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">

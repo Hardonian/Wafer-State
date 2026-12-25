@@ -37,7 +37,7 @@ Configure Steamworks Auto-Cloud to mirror the Tauri WebView app-data directory c
 | `yield_perfectionist` | Six-Sigma Virtuoso | Hit ≥90% wafer yield on a live campus |
 | `sub_2nm_pioneer` | Sub-2nm Pioneer | Unlock and ramp the 2nm Gate-All-Around node |
 | `angstrom_visionary` | Angstrom Visionary | Unlock 1.4nm High-NA EUV lithography |
-| `scholar_fabipedia` | Master of the Fabipedia | Discover all 72 Fabipedia science cards |
+| `scholar_fabipedia` | Master of the Fabipedia | Discover all 92 Fabipedia science cards |
 | `quake_survivor` | Seismic Resilience | Survive a 6.4-magnitude earthquake event |
 | `zero_borrowing_run` | Debt-Free Sovereign | Win without negative cash or Emergency Bridge Loan |
 | `diplomatic_shield` | Treaty Architect | Keep Geopolitical Tension ≤25 while winning |

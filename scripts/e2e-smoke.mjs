@@ -101,7 +101,7 @@ async function main() {
     await page.goto(url, { waitUntil: 'networkidle' });
 
     // 1. Launch Act I Story Campaign
-    await page.getByRole('button', { name: /3-Act Story Campaign/i }).click();
+    await page.getByRole('button', { name: /Story Campaign/i }).click();
     await page.getByRole('button', { name: /Launch Act 1/i }).click();
     await page.waitForTimeout(700);
 
@@ -134,6 +134,12 @@ async function main() {
       if (await nextBtn.isEnabled()) {
         await nextBtn.click();
         await page.waitForTimeout(300);
+      }
+      const storyModal = page.getByText(/Story Transmission/i);
+      if (await storyModal.isVisible()) {
+        const storyChoice = page.locator('.fixed .space-y-2\\.5 button').first();
+        await storyChoice.click();
+        await page.waitForTimeout(250);
       }
       const sitrep = page.getByText(/SitRep · Q/i);
       if (await sitrep.isVisible()) {
@@ -177,10 +183,11 @@ async function main() {
     await page.getByRole('button', { name: /Colorblind Icons/i }).click();
     await page.screenshot({ path: path.join(QA_DIR, '04-desktop-wfs1-settings.png') });
 
-    // Test Start New -> Built-In Example Mod Loader
+    // Test Start New -> Expansion Pack Manager & Built-In Example Mod Loader
     await page.getByRole('button', { name: /Start New Campaign/i }).click();
     await page.getByRole('button', { name: /Confirm New/i }).click();
-    await page.getByRole('button', { name: /JSON Mod Loader/i }).click();
+    await page.getByRole('button', { name: /Expansions & JSON Mods/i }).click();
+    await page.getByText(/Expansion 1: Frontier Horizons/i).waitFor({ timeout: 3000 });
     await page.getByRole('button', { name: /Load Built-In/i }).click();
     await page.waitForTimeout(500);
 
