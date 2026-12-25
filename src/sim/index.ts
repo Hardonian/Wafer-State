@@ -22,6 +22,8 @@ export * from './backroom';
 export * from './macro';
 export * from './rivalAI';
 export * from './scenarios';
+export * from './expansions';
+export * from './storyBeats';
 export * from './chronicle';
 export * from './mods';
 export * from './kernel';

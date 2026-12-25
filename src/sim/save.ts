@@ -1,8 +1,9 @@
 import { computeCampaignScore } from './achievements';
 import { createInitialState, evaluateCampus } from './engine';
+import { DEFAULT_ENABLED_EXPANSIONS } from './expansions';
 import type { GameState } from './types';
 
-export const SAVE_SCHEMA_VERSION = 5;
+export const SAVE_SCHEMA_VERSION = 6;
 export const STORAGE_KEY_SAVE = 'wafer_state_save_v5';
 export const STORAGE_KEY_BACKUP = 'wafer_state_backup_v5';
 export const STORAGE_KEY_PROFILE = 'wafer_state_profile_v5';
@@ -229,6 +230,12 @@ export function deserializeSave(
     bridgeLoanTaken: Boolean(rawState.bridgeLoanTaken),
     bridgeLoanQuartersLeft: typeof rawState.bridgeLoanQuartersLeft === 'number' ? rawState.bridgeLoanQuartersLeft : 0,
     lastTickMs: typeof rawState.lastTickMs === 'number' ? rawState.lastTickMs : 0,
+    enabledExpansions: Array.isArray(rawState.enabledExpansions)
+      ? rawState.enabledExpansions
+      : [...DEFAULT_ENABLED_EXPANSIONS],
+    storyFlags: Array.isArray(rawState.storyFlags) ? rawState.storyFlags : [],
+    seenStoryBeatIds: Array.isArray(rawState.seenStoryBeatIds) ? rawState.seenStoryBeatIds : [],
+    pendingStoryBeatId: typeof rawState.pendingStoryBeatId === 'string' ? rawState.pendingStoryBeatId : null,
   };
 
   // Re-evaluate live physics to ensure zero stale or NaN values

@@ -7,6 +7,7 @@ import {
   getEffectiveDieAreaCm2,
   getMemoryCostAndPerfBonus,
 } from './hardware';
+import { TECH_BY_ID } from './techTree';
 import type { GameState } from './types';
 import { NODE_ORDER, murphyPoissonYield } from './yieldPhysics';
 
@@ -292,7 +293,10 @@ export function evaluateSkuPortfolio(
 
     const isAi =
       sku.architecture.computeClass === 'datacenter_gpu' ||
-      sku.architecture.computeClass === 'ai_tensor_asic';
+      sku.architecture.computeClass === 'ai_tensor_asic' ||
+      sku.architecture.computeClass === 'photonic_optical_switch' ||
+      sku.architecture.computeClass === 'cryo_quantum_core' ||
+      sku.architecture.computeClass === 'lunar_vacuum_tile';
 
     // Thermal throttling & driver readiness directly shape real-world revenue!
     const throttlePenalty = sku.pressReview
@@ -365,6 +369,10 @@ export function launchNewSku(
   }
   if (spec.requiresSpaceTech && !state.unlockedTechs.includes('space_leo_sat')) {
     return { state, ok: false, message: 'Research LEO Satellite Silicon first.' };
+  }
+  if (spec.requiresTechId && !state.unlockedTechs.includes(spec.requiresTechId)) {
+    const reqName = TECH_BY_ID[spec.requiresTechId]?.name ?? spec.requiresTechId;
+    return { state, ok: false, message: `Research ${reqName} in the Frontier Horizons branch first.` };
   }
 
   // Snappy Hardware-Tycoon-inspired cadence ($18M tape-out lets players ship 1st flagship SKU by Q3-Q4)
