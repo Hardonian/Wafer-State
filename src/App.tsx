@@ -7,7 +7,7 @@ import type { LocaleId } from './i18n';
 import { Campus2D } from './render/Campus2D';
 import { Campus3D, type CameraPreset, type QualityPreset } from './render3d/Campus3D';
 import { ACHIEVEMENT_BY_ID } from './sim/achievements';
-import { getAdvisorTip } from './sim/advisor';
+import { getAdvisorTip, getGuidedOnboardingStep } from './sim/advisor';
 import { executeBackroomDeal } from './sim/backroom';
 import { BUILDING_LIST } from './sim/buildings';
 import type { ChallengeModeId } from './sim/challenges';
@@ -17,6 +17,7 @@ import { launchOrbitalPayload, upgradeDefenseTier } from './sim/defense_space';
 import {
   advanceMultipleQuarters,
   advanceQuarter,
+  advanceUntilAlert,
   createInitialState,
   demolishBuilding,
   enableEndlessMode,
@@ -25,14 +26,23 @@ import {
   researchTech,
   resolveEvent,
   selectActiveNode,
+  takeEmergencyBridgeLoan,
   upgradeBuilding,
 } from './sim/engine';
 import { executeCovertOp } from './sim/espionage';
+import {
+  SHARED_KERNEL_BUFFER,
+  decodeBinaryBase64,
+  decodeBinarySnapshot,
+  encodeBinaryBase64,
+  encodeBinarySnapshot,
+} from './sim/kernel';
 import { setTransitLane, upgradeEsdPackaging } from './sim/logistics';
 import { buyCorpStake, defendHostileBid, launchHostileTakeover, sellCorpStake } from './sim/ma';
 import type { CustomModPack } from './sim/mods';
 import {
   type PersistentProfile,
+  computeStateHash,
   deserializeSave,
   loadProfileFromStorage,
   loadSaveFromStorage,
@@ -131,6 +141,10 @@ export const App: React.FC = () => {
     ...soundEngine.getVolumes(),
     muted: initialBoot.prof.audioMuted,
   }));
+  const [veteranShowAll, setVeteranShowAll] = useState(false);
+  const [perfHudOpen, setPerfHudOpen] = useState(false);
+  const [frameMs, setFrameMs] = useState(16.6);
+  const [rollbackRing, setRollbackRing] = useState<Uint8Array[]>([]);
   const [fabOpen, setFabOpen] = useState(false);
   const [fabFocusId, setFabFocusId] = useState<string | null>(null);
   const [awardsOpen, setAwardsOpen] = useState(false);
@@ -177,6 +191,8 @@ export const App: React.FC = () => {
   );
 
   const advisorTip = useMemo(() => getAdvisorTip(state), [state]);
+  const guidedStep = useMemo(() => getGuidedOnboardingStep(state), [state]);
+  const stateHash = useMemo(() => computeStateHash(state), [state]);
 
   const openFabipedia = useCallback((entryId?: string) => {
     sfx.play('click');
@@ -264,21 +280,26 @@ export const App: React.FC = () => {
 
   const handleNextQuarter = useCallback(() => {
     if (state.status !== 'playing' || state.pendingEvent) return;
+    // Save compact WFS1 binary snapshot into rollback ring (last 6 quarters)
+    const snap = encodeBinarySnapshot(state, profile);
+    setRollbackRing((prev) => [...prev.slice(-5), snap]);
     const next = advanceQuarter(state);
     commitState(next);
-    if (next.status === 'won') sfx.play('victory');
+    if (next.status === 'won' || next.status === 'won_space' || next.status === 'won_takeover') sfx.play('victory');
     else if (next.status !== 'playing') sfx.play('defeat');
     else if (next.pendingEvent) sfx.play('event');
     else if (next.yieldBreakdown.yieldPct >= 78) sfx.play('clean_batch');
     else if (next.resources.coolingCapacity < next.resources.thermalLoad) sfx.play('warning');
     else sfx.play('turn');
-  }, [commitState, state]);
+  }, [commitState, profile, state]);
 
   const handleAdvance4 = useCallback(() => {
     if (state.status !== 'playing' || state.pendingEvent) return;
+    const snap = encodeBinarySnapshot(state, profile);
+    setRollbackRing((prev) => [...prev.slice(-5), snap]);
     const res = advanceMultipleQuarters(state, 4);
     commitState(res.state);
-    if (res.state.status === 'won') sfx.play('victory');
+    if (res.state.status === 'won' || res.state.status === 'won_space' || res.state.status === 'won_takeover') sfx.play('victory');
     else if (res.state.status !== 'playing') sfx.play('defeat');
     else if (res.state.pendingEvent) sfx.play('event');
     else sfx.play('turn');
@@ -286,7 +307,17 @@ export const App: React.FC = () => {
       'info',
       `Simulated ${res.quartersAdvanced} quarter${res.quartersAdvanced === 1 ? '' : 's'} → Q${res.state.quarter}`,
     );
-  }, [commitState, pushToast, state]);
+  }, [commitState, profile, pushToast, state]);
+
+  const handleAutoStep = useCallback(() => {
+    if (state.status !== 'playing' || state.pendingEvent) return;
+    const snap = encodeBinarySnapshot(state, profile);
+    setRollbackRing((prev) => [...prev.slice(-5), snap]);
+    const res = advanceUntilAlert(state, 8);
+    commitState(res.state);
+    sfx.play(res.state.pendingEvent ? 'event' : 'turn');
+    pushToast('info', `Auto-Stepped ${res.quartersAdvanced}q — ${res.stopReason}`);
+  }, [commitState, profile, pushToast, state]);
 
   const handleResearch = useCallback(
     (techId: string) => {
@@ -303,7 +334,7 @@ export const App: React.FC = () => {
   );
 
   const handleResolveEvent = useCallback(
-    (choiceIndex: 0 | 1) => {
+    (choiceIndex: 0 | 1 | 2) => {
       const res = resolveEvent(state, choiceIndex);
       if (!res.ok) return;
       commitState(res.state);
@@ -407,6 +438,8 @@ export const App: React.FC = () => {
         setStrategyOpen((o) => !o);
       } else if (lower === 'c') {
         setChronicleOpen((o) => !o);
+      } else if (lower === 'p') {
+        setPerfHudOpen((o) => !o);
       } else if (lower === 'f') {
         setFabOpen((o) => !o);
       } else if (lower === 'm') {
@@ -472,16 +505,27 @@ export const App: React.FC = () => {
             sfx.play('click');
             setSaveOpen(true);
           }}
+          onTakeBridgeLoan={() => {
+            const res = takeEmergencyBridgeLoan(state);
+            if (!res.ok) {
+              pushToast('warn', res.message);
+              return;
+            }
+            commitState(res.state);
+            sfx.play('event');
+            pushToast('info', res.message);
+          }}
           onToggleAudio={toggleAudio}
           onToggleSidebar={() => setSidebarOpen((o) => !o)}
         />
       )}
 
-      {/* World Wire Rival Intel Ticker + Macro Economy Forecast */}
-      {!photoMode && (
+      {/* World Wire Rival Intel Ticker + Macro Economy Forecast (progressive disclosure after Q1 or Veteran mode) */}
+      {!photoMode && (veteranShowAll || state.quarter >= 2 || state.upcomingCrisis) && (
         <WorldWireBar
           macro={state.macro}
           worldWire={state.worldWire}
+          upcomingCrisis={state.upcomingCrisis}
           onOpenFabipedia={openFabipedia}
           onOpenEmpire={() => {
             setStrategyTab('corps');
@@ -518,6 +562,12 @@ export const App: React.FC = () => {
               photoMode={photoMode}
               captureTrigger={captureTrigger}
               onTileClick={handleTileClick}
+              onEquipFix={(fixType) => {
+                setSelectedTool(fixType);
+                sfx.play('click');
+                pushToast('info', `Equipped ${fixType.replace('_', ' ')} — click an open pad to place!`);
+              }}
+              onFrameMetrics={setFrameMs}
             />
           ) : (
             <Campus2D
@@ -625,6 +675,69 @@ export const App: React.FC = () => {
             </button>
           </div>
 
+          {/* shapez-inspired Center-Top Guided Objective Pill (Q1-Q3 progressive disclosure) */}
+          {!photoMode && !veteranShowAll && !guidedStep.done && (
+            <div className="glass-panel absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-emerald-400/50 px-3 py-1.5 text-[11px] shadow-xl max-w-[92vw]">
+              <span className="rounded-full bg-emerald-400 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-slate-950">
+                STEP {guidedStep.stepNumber}/3
+              </span>
+              <span className="truncate font-semibold text-white">{guidedStep.label}</span>
+              <span className="hidden font-mono text-[10px] text-emerald-300 sm:inline">
+                ({guidedStep.progressText})
+              </span>
+              {guidedStep.ctaTarget === 'tech' && (
+                <button
+                  type="button"
+                  onClick={() => setTechOpen(true)}
+                  className="rounded-md bg-violet-600 px-2 py-0.5 text-[10px] font-bold text-white"
+                >
+                  Open Tech
+                </button>
+              )}
+              {guidedStep.ctaTarget === 'sku' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStrategyTab('silicon');
+                    setStrategyOpen(true);
+                  }}
+                  className="rounded-md bg-cyan-600 px-2 py-0.5 text-[10px] font-bold text-white"
+                >
+                  Open SKUs
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setVeteranShowAll(true)}
+                className="text-[10px] text-slate-400 hover:text-white whitespace-nowrap"
+              >
+                Show All
+              </button>
+            </div>
+          )}
+
+          {/* Internal Dev Perf / Checksum HUD (Toggle via Settings or Shortcut 'P') */}
+          {perfHudOpen && !photoMode && (
+            <div className="glass-panel absolute left-3 bottom-12 z-20 rounded-xl border border-emerald-400/40 px-3 py-2 font-mono text-[10px] text-emerald-200 shadow-lg">
+              <div className="flex items-center justify-between gap-3 font-bold text-white">
+                <span>KERNEL PERF &amp; CHECKSUM</span>
+                <button
+                  type="button"
+                  onClick={() => openFabipedia('m7_deterministic_kernel')}
+                  className="text-cyan-300 hover:underline"
+                >
+                  ?
+                </button>
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5">
+                <span>Tick: {state.lastTickMs.toFixed(2)} ms</span>
+                <span>Frame: {frameMs.toFixed(1)} ms ({Math.round(1000 / Math.max(1, frameMs))} FPS)</span>
+                <span>Kernel Buf: {SHARED_KERNEL_BUFFER.byteLength} B</span>
+                <span>Hash: 0x{stateHash}</span>
+              </div>
+            </div>
+          )}
+
           {/* Floating Tile Inspector */}
           <TileInspector
             state={state}
@@ -682,6 +795,7 @@ export const App: React.FC = () => {
           onOpenFabipedia={openFabipedia}
           onNextQuarter={handleNextQuarter}
           onAdvance4={handleAdvance4}
+          onAutoStep={handleAutoStep}
         />
       )}
 
@@ -899,10 +1013,26 @@ export const App: React.FC = () => {
         textScalePct={textScalePct}
         locale={locale}
         audioVolumes={audioVolumes}
+        perfHudOpen={perfHudOpen}
+        canRollback={rollbackRing.length > 0}
         onClose={() => setSaveOpen(false)}
         onExportJson={() => serializeSave(state, profile)}
+        onExportBinaryBase64={() => encodeBinaryBase64(state, profile)}
         onImportJson={(raw) => {
-          const res = deserializeSave(raw);
+          const trimmed = raw.trim();
+          if (trimmed.startsWith('WFS1:')) {
+            const bin = decodeBinaryBase64(trimmed);
+            if (!bin.ok) return { ok: false, message: bin.error };
+            setState(bin.state);
+            setProfile(bin.profile);
+            saveToStorage(storage, bin.state, bin.profile);
+            setShowSetup(false);
+            return {
+              ok: true,
+              message: `Verified WFS1 Binary Replay (CRC32 0x${bin.checksumHex}, Q${bin.headerQuarter})!`,
+            };
+          }
+          const res = deserializeSave(trimmed);
           if (!res.ok) return { ok: false, message: res.error };
           setState(res.envelope.state);
           setProfile(res.envelope.profile);
@@ -915,6 +1045,17 @@ export const App: React.FC = () => {
               : 'Save imported cleanly!',
           };
         }}
+        onRollbackQuarter={() => {
+          const prevSnap = rollbackRing[rollbackRing.length - 1];
+          if (!prevSnap) return;
+          const decoded = decodeBinarySnapshot(prevSnap);
+          if (!decoded.ok) return;
+          setRollbackRing((prev) => prev.slice(0, -1));
+          setState(decoded.state);
+          saveToStorage(storage, decoded.state, decoded.profile);
+          sfx.play('click');
+        }}
+        onTogglePerfHud={() => setPerfHudOpen((o) => !o)}
         onSetViewMode={handleSetViewMode}
         onSetQualityPreset={setQualityPreset}
         onToggleReducedMotion={handleToggleReducedMotion}

@@ -31,6 +31,7 @@ interface TopHudProps {
   onOpenFabipedia: (entryId?: string) => void;
   onOpenAwards: () => void;
   onOpenSaveMenu: () => void;
+  onTakeBridgeLoan?: () => void;
   onToggleAudio: () => void;
   onToggleSidebar: () => void;
 }
@@ -48,6 +49,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenFabipedia,
   onOpenAwards,
   onOpenSaveMenu,
+  onTakeBridgeLoan,
   onToggleAudio,
   onToggleSidebar,
 }) => {
@@ -84,9 +86,21 @@ export const TopHud: React.FC<TopHudProps> = ({
 
       {/* KPI Strip */}
       <div className="flex flex-1 items-center gap-1.5 min-w-0">
-        {/* Cash */}
+        {/* Cash + Emergency Bridge Credit Pill when cash < $45M */}
         <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[74px]">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Cash</span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Cash</span>
+            {state.cashM < 45 && !state.bridgeLoanTaken && onTakeBridgeLoan && (
+              <button
+                type="button"
+                onClick={onTakeBridgeLoan}
+                title="Take one-time +$90M Emergency CapEx Bridge Loan (repaid over 6 quarters)"
+                className="rounded bg-amber-500/25 px-1 font-mono text-[8.5px] font-extrabold text-amber-200 hover:bg-amber-500/40"
+              >
+                +$90M
+              </button>
+            )}
+          </div>
           <span
             className={`font-mono text-xs font-extrabold tabular-nums ${
               state.cashM < 40 ? 'text-rose-400' : 'text-amber-300'
@@ -202,26 +216,32 @@ export const TopHud: React.FC<TopHudProps> = ({
           </div>
         </div>
 
-        {/* Tension Bar */}
-        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[84px]">
+        {/* Brinkmanship Escalation Track (25 Watchlist / 45 Tariffs / 70 Sanctions / 90 Redline) */}
+        <button
+          type="button"
+          onClick={() => onOpenFabipedia('m7_brinkmanship_thresholds')}
+          title="Brinkmanship Thresholds: 25 Watchlist · 45 Tariffs · 70 Sanction Lock · 90 Redline · 100 Embargo"
+          className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 text-left transition hover:border-rose-400/50 min-w-[94px]"
+        >
           <div className="flex items-center justify-between text-[9px] font-bold uppercase text-slate-400">
             <span>Tension</span>
             <span
               className={`font-mono ${
-                state.tension >= 75
+                state.tension >= 70
                   ? 'text-rose-400'
                   : state.tension >= 45
                     ? 'text-amber-300'
                     : 'text-emerald-300'
               }`}
             >
+              {colorblindMode ? (state.tension >= 70 ? '■ ' : state.tension >= 45 ? '▲ ' : '● ') : ''}
               {Math.round(state.tension)}
             </span>
           </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+          <div className="relative mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
             <div
               className={`h-full transition-all duration-300 ${
-                state.tension >= 75
+                state.tension >= 70
                   ? 'bg-rose-500'
                   : state.tension >= 45
                     ? 'bg-amber-400'
@@ -229,11 +249,21 @@ export const TopHud: React.FC<TopHudProps> = ({
               }`}
               style={{ width: `${Math.min(100, Math.max(2, state.tension))}%` }}
             />
+            <span className="absolute top-0 bottom-0 left-[25%] w-px bg-slate-950/80" />
+            <span className="absolute top-0 bottom-0 left-[45%] w-px bg-white/60" />
+            <span className="absolute top-0 bottom-0 left-[70%] w-px bg-rose-200/80" />
+            <span className="absolute top-0 bottom-0 left-[90%] w-px bg-rose-400" />
           </div>
-          <span className="mt-0.5 font-mono text-[9px] text-slate-400">
-            {r.tensionDelta >= 0 ? `+${r.tensionDelta.toFixed(1)}` : r.tensionDelta.toFixed(1)}/q
+          <span className="mt-0.5 font-mono text-[8.5px] text-slate-400">
+            {state.tension >= 90
+              ? 'REDLINE!'
+              : state.tension >= 70
+                ? 'SANCTIONS'
+                : state.tension >= 45
+                  ? 'TARIFFS'
+                  : `${r.tensionDelta >= 0 ? `+${r.tensionDelta.toFixed(1)}` : r.tensionDelta.toFixed(1)}/q`}
           </span>
-        </div>
+        </button>
 
         {/* R&D */}
         <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[66px]">

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Award, Copy, Download, FileBarChart2, X } from 'lucide-react';
+import { TOTAL_FABIPEDIA_ENTRIES } from '../sim/achievements';
 import { buildChronicleReport, exportChronicleReplayJson } from '../sim/chronicle';
 import type { GameState } from '../sim/types';
 import { Sparkline } from './Sparkline';
@@ -85,7 +86,9 @@ export const ChronicleModal: React.FC<ChronicleModalProps> = ({ open, state, onC
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
               <div className="text-[10px] text-slate-400">Fabipedia Found</div>
-              <div className="text-lg font-extrabold text-cyan-300">{report.fabipediaCount}/68</div>
+              <div className="text-lg font-extrabold text-cyan-300">
+                {report.fabipediaCount}/{TOTAL_FABIPEDIA_ENTRIES}
+              </div>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
               <div className="text-[10px] text-slate-400">Seed Code</div>

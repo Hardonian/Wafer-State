@@ -118,9 +118,14 @@ interface SaveSettingsModalProps {
   textScalePct: number;
   locale: LocaleId;
   audioVolumes: AudioVolumes;
+  perfHudOpen: boolean;
+  canRollback: boolean;
   onClose: () => void;
   onExportJson: () => string;
+  onExportBinaryBase64: () => string;
   onImportJson: (raw: string) => { ok: boolean; message: string };
+  onRollbackQuarter: () => void;
+  onTogglePerfHud: () => void;
   onSetViewMode: (mode: '3d' | '2d') => void;
   onSetQualityPreset: (q: QualityPreset) => void;
   onToggleReducedMotion: () => void;
@@ -143,9 +148,14 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
   textScalePct,
   locale,
   audioVolumes,
+  perfHudOpen,
+  canRollback,
   onClose,
   onExportJson,
+  onExportBinaryBase64,
   onImportJson,
+  onRollbackQuarter,
+  onTogglePerfHud,
   onSetViewMode,
   onSetQualityPreset,
   onToggleReducedMotion,
@@ -172,15 +182,6 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
     a.click();
     URL.revokeObjectURL(url);
     setFeedback('Exported save JSON file!');
-  };
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(onExportJson());
-      setFeedback('Copied save JSON to clipboard!');
-    } catch {
-      setFeedback('Clipboard unavailable — use Download JSON instead.');
-    }
   };
 
   const handleImport = () => {
@@ -351,32 +352,63 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
           </div>
         </div>
 
-        {/* Export Save */}
+        {/* Export Save (JSON + WFS1 Binary CRC32 Replay + Rollback + Perf HUD) */}
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
-          <div className="text-xs font-bold text-white">
-            Transfer Save Between Desktop &amp; Android
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-white">
+              Saves, WFS1 Binary CRC32 Replay &amp; Dev Diagnostics
+            </span>
+            <button
+              type="button"
+              onClick={onTogglePerfHud}
+              className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                perfHudOpen
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                  : 'border-slate-700 bg-slate-950 text-slate-300'
+              }`}
+            >
+              Perf HUD: {perfHudOpen ? 'ON' : 'OFF'}
+            </button>
           </div>
-          <div className="flex gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={handleDownload}
-              className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-cyan-400/50 bg-cyan-600/80 text-xs font-bold text-white hover:bg-cyan-500"
+              className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-cyan-400/50 bg-cyan-600/80 text-[11px] font-bold text-white hover:bg-cyan-500"
             >
-              <Download className="h-3.5 w-3.5" /> Export JSON
+              <Download className="h-3.5 w-3.5" /> JSON File
             </button>
             <button
               type="button"
-              onClick={handleCopy}
-              className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 text-xs font-bold text-slate-200 hover:border-cyan-400"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(onExportBinaryBase64());
+                  setFeedback('Copied WFS1 Binary CRC32 Replay string!');
+                } catch {
+                  setFeedback('Clipboard unavailable — export JSON file instead.');
+                }
+              }}
+              className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-violet-400/50 bg-violet-600/60 text-[11px] font-bold text-white hover:bg-violet-500"
             >
-              <Copy className="h-3.5 w-3.5" /> Copy JSON
+              <Copy className="h-3.5 w-3.5" /> WFS1 Binary
+            </button>
+            <button
+              type="button"
+              disabled={!canRollback}
+              onClick={() => {
+                onRollbackQuarter();
+                setFeedback('Rolled back 1 quarter from deterministic WFS1 ring buffer!');
+              }}
+              className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-amber-400/50 bg-amber-600/30 text-[11px] font-bold text-amber-200 disabled:opacity-35"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Rollback 1Q
             </button>
           </div>
           <textarea
             rows={3}
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
-            placeholder="Paste exported JSON save here to import..."
+            placeholder="Paste JSON save OR WFS1:... Binary CRC32 replay string to import..."
             className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-[11px] text-slate-200 focus:border-cyan-400 focus:outline-none"
           />
           <button
@@ -385,7 +417,7 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
             onClick={handleImport}
             className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-400/50 bg-emerald-600/25 text-xs font-bold text-emerald-200 hover:bg-emerald-600/40 disabled:opacity-40"
           >
-            <Upload className="h-3.5 w-3.5" /> Import Save JSON
+            <Upload className="h-3.5 w-3.5" /> Import JSON or WFS1 Binary Replay
           </button>
           {feedback && <div className="text-xs font-semibold text-cyan-300">{feedback}</div>}
         </div>

@@ -29,7 +29,7 @@ import {
 import { TRANSIT_LANES, type TransitLaneId } from '../sim/logistics';
 import { getStakePurchaseCostM, getTakeoverCostM } from '../sim/ma';
 import type { ScientistAssignment } from '../sim/scientists';
-import { type AllocationTarget, computeDieBinning } from '../sim/skus';
+import { type AllocationTarget, computeDieBinning, evaluateSkuBottleneckAndPress } from '../sim/skus';
 import type { MaterialId } from '../sim/supplyChain';
 import type { GameState } from '../sim/types';
 
@@ -63,6 +63,8 @@ interface GrandStrategyDrawerProps {
   onLaunchSku: (opts: {
     computeClass: ComputeClassId;
     codename: string;
+    tdpWatts: number;
+    clockBoostPct: number;
     layout: PackagingLayout;
     memoryTier: MemoryTier;
     msrpMultiplier: number;
@@ -98,6 +100,7 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
   const [skuLayout, setSkuLayout] = useState<PackagingLayout>('chiplet_3d');
   const [skuMem, setSkuMem] = useState<MemoryTier>('hbm3e_class');
   const [skuMsrp, setSkuMsrp] = useState(1.0);
+  const [skuClockBoost, setSkuClockBoost] = useState(0);
   const [skuAlloc, setSkuAlloc] = useState<AllocationTarget>('cloud');
 
   React.useEffect(() => {
@@ -115,6 +118,24 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
     previewClassSpec.baseDieAreaMm2,
     skuLayout,
   );
+  const previewPress = evaluateSkuBottleneckAndPress({
+    computeClass: skuClass,
+    nodeTier: state.activeNode,
+    tdpWatts: previewClassSpec.defaultTdpWatts,
+    clockBoostPct: skuClockBoost,
+    layout: skuLayout,
+    memoryTier: skuMem,
+    msrpMultiplier: skuMsrp,
+    flagshipPct: previewBin.flagshipPct,
+    hasCryoCoolingTech: state.unlockedTechs.includes('cryo_cooling'),
+    hasThermalScientist: state.scientists.some(
+      (s) => s.recruited && s.specialty === 'Thermal/Microfluidics Engineer',
+    ),
+    hasCompilerScientist: state.scientists.some(
+      (s) => s.recruited && s.specialty === 'AI/Tensor Compiler Lead',
+    ),
+    unlockedTechCount: state.unlockedTechs.length,
+  });
   const ownedCorpsCount = state.corps.filter((c) => c.acquiredByPlayer).length;
 
   return (
@@ -561,18 +582,18 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-sm font-extrabold text-white">
-                      Tape Out New Silicon SKU (-$24M)
+                      Tape Out New Silicon SKU (-$18M)
                     </div>
                     <div className="text-[11px] text-cyan-300">
-                      Live Murphy–Poisson Die Binning on active node ({state.activeNode})
+                      Live Die Binning &amp; Bottleneck Inspector on active node ({state.activeNode})
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => onOpenFabipedia('m4_gpu_binning')}
+                    onClick={() => onOpenFabipedia('m7_thermal_throttling')}
                     className="flex items-center gap-1 text-xs text-cyan-300 hover:underline"
                   >
-                    <HelpCircle className="h-3.5 w-3.5" /> Binning?
+                    <HelpCircle className="h-3.5 w-3.5" /> Thermals?
                   </button>
                 </div>
 
@@ -637,17 +658,51 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                   </div>
                   <div>
                     <label className="text-[10px] uppercase text-slate-400">
-                      MSRP Pricing ({Math.round(skuMsrp * 100)}%)
+                      Clock / TDP Boost ({skuClockBoost >= 0 ? `+${skuClockBoost}` : skuClockBoost}%)
                     </label>
                     <input
                       type="range"
-                      min={0.8}
-                      max={1.35}
-                      step={0.05}
-                      value={skuMsrp}
-                      onChange={(e) => setSkuMsrp(Number(e.target.value))}
-                      className="mt-2 w-full accent-cyan-400"
+                      min={-15}
+                      max={30}
+                      step={5}
+                      value={skuClockBoost}
+                      onChange={(e) => setSkuClockBoost(Number(e.target.value))}
+                      className="mt-2 w-full accent-amber-400"
                     />
+                  </div>
+                </div>
+
+                {/* Silicon Empire-Inspired Instant Bottleneck Inspector & Pre-Launch Press Verdict */}
+                <div
+                  className={`rounded-xl border p-2.5 text-xs ${
+                    previewPress.thermalThrottlePct >= 14
+                      ? 'border-rose-500/60 bg-rose-950/35'
+                      : previewPress.driverReadinessPct < 70
+                        ? 'border-amber-400/55 bg-amber-950/30'
+                        : 'border-emerald-400/45 bg-emerald-950/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-white">
+                      Bottleneck Inspector · Est. {previewPress.outletName}:{' '}
+                      <span className="font-mono text-amber-300">{previewPress.overallScore}/10</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenFabipedia('m7_driver_ecosystem')}
+                      className="text-[10px] text-cyan-300 hover:underline"
+                    >
+                      Drivers?
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-100">{previewPress.bottleneckVerdict}</p>
+                  <div className="mt-1.5 grid grid-cols-4 gap-1 font-mono text-[9.5px] text-slate-300">
+                    <span>Speed {previewPress.speedScore}</span>
+                    <span className={previewPress.thermalThrottlePct > 0 ? 'text-rose-300 font-bold' : 'text-emerald-300'}>
+                      Cool {previewPress.thermalScore}
+                    </span>
+                    <span className="text-cyan-300">Drv {previewPress.driverReadinessPct}%</span>
+                    <span>Val {previewPress.valueScore}</span>
                   </div>
                 </div>
 
@@ -676,10 +731,23 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 text-[10px] text-slate-300">
+                    <span>MSRP {Math.round(skuMsrp * 100)}%</span>
+                    <input
+                      type="range"
+                      aria-label="MSRP Pricing Multiplier"
+                      min={0.8}
+                      max={1.35}
+                      step={0.05}
+                      value={skuMsrp}
+                      onChange={(e) => setSkuMsrp(Number(e.target.value))}
+                      className="w-16 accent-cyan-400"
+                    />
+                  </div>
                   <select
                     value={skuAlloc}
                     onChange={(e) => setSkuAlloc(e.target.value as AllocationTarget)}
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white"
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-white"
                   >
                     <option value="cloud">Alloc: Cloud</option>
                     <option value="consumer">Alloc: Consumer</option>
@@ -689,11 +757,13 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                   </select>
                   <button
                     type="button"
-                    disabled={state.cashM < 24}
+                    disabled={state.cashM < 18}
                     onClick={() => {
                       props.onLaunchSku({
                         computeClass: skuClass,
                         codename: skuName,
+                        tdpWatts: previewClassSpec.defaultTdpWatts,
+                        clockBoostPct: skuClockBoost,
                         layout: skuLayout,
                         memoryTier: skuMem,
                         msrpMultiplier: skuMsrp,
@@ -703,7 +773,7 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                     }}
                     className="flex-1 rounded-xl border border-cyan-300/70 bg-gradient-to-r from-cyan-600 to-indigo-600 py-2 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-40"
                   >
-                    Launch Product Line (-$24M)
+                    Tape Out (-$18M)
                   </button>
                 </div>
               </div>
@@ -751,6 +821,14 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                         Flagship {sku.binSplit.flagshipPct}% / Harvest {100 - sku.binSplit.scrapPct}%
                       </span>
                     </div>
+                    {sku.pressReview && (
+                      <div className="mt-1.5 rounded-lg bg-slate-950/75 px-2.5 py-1.5 text-[10.5px] text-slate-200">
+                        <strong className="text-amber-300">
+                          {sku.pressReview.outletName} {sku.pressReview.overallScore}/10:
+                        </strong>{' '}
+                        {sku.pressReview.bottleneckVerdict}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -977,7 +1055,16 @@ export const GrandStrategyDrawer: React.FC<GrandStrategyDrawerProps> = (props) =
                     </div>
                     <div className="text-[11px] text-amber-300">
                       Audit Exposure: <strong className="font-mono">{Math.round(state.auditHeat)}/100</strong>{' '}
-                      (Tribunal risk above 58)
+                      · Thresholds: <span className="font-mono text-[10px] text-slate-300">30 Flag · 58 Tribunal · 85 Subpoena</span>
+                    </div>
+                    <div className="relative mt-1 h-2 w-56 overflow-hidden rounded-full bg-slate-800">
+                      <div
+                        className={`h-full ${state.auditHeat >= 58 ? 'bg-rose-500' : state.auditHeat >= 30 ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                        style={{ width: `${Math.min(100, Math.max(2, state.auditHeat))}%` }}
+                      />
+                      <span className="absolute top-0 bottom-0 left-[30%] w-px bg-slate-950/90" />
+                      <span className="absolute top-0 bottom-0 left-[58%] w-px bg-white/80" />
+                      <span className="absolute top-0 bottom-0 left-[85%] w-px bg-rose-200" />
                     </div>
                   </div>
                   <button
