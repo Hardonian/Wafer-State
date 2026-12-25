@@ -116,8 +116,10 @@ export function executeBackroomDeal(
   if (state.status !== 'playing') {
     return { state, ok: false, exposed: false, message: 'Campaign has ended.' };
   }
+  if (!Object.prototype.hasOwnProperty.call(BACKROOM_DEALS, dealId)) {
+    return { state, ok: false, exposed: false, message: 'Unknown backroom deal.' };
+  }
   const spec = BACKROOM_DEALS[dealId];
-  if (!spec) return { state, ok: false, exposed: false, message: 'Unknown backroom deal.' };
   const cooldowns = state.backroomCooldowns ?? {};
   if ((cooldowns[dealId] ?? 0) > 0) {
     return {
@@ -144,7 +146,16 @@ export function executeBackroomDeal(
   fabSet.add(spec.fabipediaId);
   fabSet.add('m4_backroom_deals');
 
-  const nextAuditHeat = clamp(state.auditHeat + spec.auditHeatGain, 0, 100);
+  const rawNextHeat = clamp(state.auditHeat + spec.auditHeatGain, 0, 100);
+  // Hushing high audit exposure (>=35) leaves a residual paper trail (floor 6) + slight suspicion trace
+  const nextAuditHeat =
+    dealId === 'nda_hush_settlement' && state.auditHeat >= 35
+      ? Math.max(6, rawNextHeat)
+      : rawNextHeat;
+  const nextSuspicion =
+    dealId === 'nda_hush_settlement' && state.auditHeat >= 35
+      ? clamp(state.suspicion + 2, 0, 100)
+      : state.suspicion;
   let cashDelta = -spec.costM;
   let rdDelta = 0;
   let shareDelta = 0;
@@ -232,7 +243,14 @@ export function executeBackroomDeal(
 
   const nextCooldowns: Record<string, number> = {
     ...cooldowns,
-    [dealId]: dealId === 'nda_hush_settlement' ? 1 : dealId === 'offbook_subsidy_swap' ? 4 : 3,
+    [dealId]:
+      dealId === 'nda_hush_settlement'
+        ? 3
+        : dealId === 'non_poach_pact'
+          ? 5
+          : dealId === 'offbook_subsidy_swap'
+            ? 4
+            : 3,
     ...(dealId !== 'nda_hush_settlement' ? { _offensive: 1 } : {}),
   };
 
@@ -248,6 +266,7 @@ export function executeBackroomDeal(
       marketShare: Number(clamp(state.marketShare + shareDelta, 1, 95).toFixed(1)),
       tension: Number(clamp(state.tension + spec.tensionDelta + (exposed ? 14 : 0), 0, 100).toFixed(1)),
       auditHeat: exposed ? Math.max(25, nextAuditHeat - 25) : nextAuditHeat,
+      suspicion: nextSuspicion,
       nonPoachQuarters: nextNonPoach,
       activeEffects: nextEffects,
       corps: nextCorps,

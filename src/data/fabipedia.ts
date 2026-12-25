@@ -294,7 +294,7 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     howItWorks:
       'Dense geographic clustering means equipment service engineers, specialty gas suppliers, and packaging houses sit minutes from the cleanroom, slashing downtime and accelerating yield ramps.',
     gameRule:
-      'Starts with high talent (64), +18% R&D speed, and -10% defect rate, balanced by higher seismic/typhoon risk and faster geopolitical tension drift.',
+      'Starts with $195M cash, high talent (64), 11% market share, +16% R&D speed, and -9% defect density, balanced by quake/typhoon risk and +1.3/qtr tension drift.',
     didYouKnow:
       'In densely clustered semiconductor corridors, engineers can often source a replacement custom valve or optical sensor in under two hours—whereas remote fabs may wait days by air freight.',
   },
@@ -308,7 +308,7 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     howItWorks:
       'Arid industrial zones offer low seismic risk, expansive land for megafab shells, and massive solar power capacity, requiring closed-loop water recycling and high-capacity chiller plants to thrive.',
     gameRule:
-      'Starts with $265M cash, -12% build costs, and +25% power output, offset by -22% UPW water yield, -20% cooling efficiency, and frequent drought events.',
+      'Starts with $265M cash, -12% build costs, and +25% power output (MW), offset by -19% UPW water yield (ML/day), -18% cooling efficiency, and frequent drought events.',
     didYouKnow:
       'Modern desert fabs pioneer "near-zero liquid discharge" water plants that purify and reuse the same water droplet multiple times before recovering solid mineral salts.',
   },
@@ -322,7 +322,7 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     howItWorks:
       'Cold climates enable "free cooling" heat exchangers for much of the year, while hydroelectric grids supply low-carbon, rock-steady baseload megawatts and soft, low-mineral water.',
     gameRule:
-      'Enjoys +30% cooling, +28% UPW output, and +22% power capacity with low upkeep, but starts with smaller talent (44) and lower initial market share (6%).',
+      'Starts with $224M cash, +20% cooling, +18% UPW output (ML/day), and +16% power capacity (MW) with -3% upkeep, balanced by starting talent 48, 8% market share, +5% build cost, and -6% R&D speed.',
     didYouKnow:
       'Cooling and air handling can consume 30–40% of a semiconductor plant’s total electricity, making cool-climate hydro corridors prized for sustainable chipmaking.',
   },
@@ -564,7 +564,7 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     howItWorks:
       'When high-energy protons or heavy ions pass through silicon, they leave an ionized trail of electrons that can flip SRAM bits (soft error) or trigger destructive latch-up if unprotected.',
     gameRule:
-      'Researching Rad-Hard Laser Comms trims radiation defect rates (-6%) and raises Orbital Launch mission reliability by +14%.',
+      'Researching Rad-Hard Laser Comms trims radiation defect rates (-6%), cools tension (-0.5/qtr), adds +4% share cap, and raises Orbital Launch mission reliability by +14%.',
     didYouKnow:
       'Cosmic-ray bit-flips happen even on Earth—large AI datacenters use error-correcting code (ECC) memory specifically to catch and fix spontaneous cosmic bit-flips every day.',
   },
@@ -578,7 +578,7 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     howItWorks:
       'Low-Earth Orbit (LEO) constellations rely on thousands of compact phased-array beamforming chips and optical inter-satellite laser links engineered for extreme thermal cycling between sunlight and shadow.',
     gameRule:
-      'Researching LEO Satellite Silicon opens the Space & Orbital Era, activates the orbital starfield skybox in 3D view, and starts recurring 4-quarter Launch Windows.',
+      'Researching LEO Satellite Silicon opens the Space & Orbital Era (+8% R&D speed, +4% share cap), activates the orbital starfield skybox in 3D view, and starts recurring 4-quarter Launch Windows.',
     didYouKnow:
       'Satellites in Low-Earth Orbit swing between +120 °C in direct sunlight and -100 °C in Earth’s shadow roughly 16 times every single day.',
   },
@@ -762,7 +762,7 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     howItWorks:
       'High audit exposure combined with low executive loyalty invites formal antitrust or export-control subpoenas, resulting in steep fines, license suspensions, and market-share erosion.',
     gameRule:
-      'Keep Audit Heat below 55 using NDA Hush Settlements, Security Chief favors, and Loyalty Vetting—or stay strictly above-board for zero tribunal risk.',
+      'Keep Audit Heat below 58 using NDA Hush Settlements (3Q cooldown), Security Chief favors ($8M filing fee), and Loyalty Vetting—or stay strictly above-board for zero tribunal risk.',
     didYouKnow:
       'Corporate compliance programs in modern fabs often run independent ethics hotlines specifically to resolve quality or export issues internally before they escalate into international sanctions.',
   },
@@ -932,7 +932,7 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     howItWorks:
       'Foundries finance megafab construction and M&A acquisitions through corporate bonds, syndicated loans, and customer prepayments. Rising interest rates raise hurdle rates for new capacity.',
     gameRule:
-      'Macro Interest Rates (2.5%–7.5%) scale campus construction costs; expand aggressively when rates are low or a Sovereign Subsidy Wave is active!',
+      'Macro Interest Rates (2.5%–7.5%) scale campus construction costs, M&A takeover financing, and the one-time +$90M Emergency Bridge Loan (6 quarters); expand aggressively when rates are low or a Sovereign Subsidy Wave is active!',
     didYouKnow:
       'During tight rate cycles, hyperscaler cloud buyers sometimes pre-pay billions in cash deposits directly to foundries to guarantee dedicated wafer capacity years in advance.',
   },

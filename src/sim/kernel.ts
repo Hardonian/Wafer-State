@@ -251,14 +251,16 @@ export function evaluatePackedCampusKernel(
     const y = (idx - x) / GRID_COLS;
     const synMask = LUT_SYNERGY_BITMASK[code]!;
 
-    // Count orthogonal synergy matches & adjacent cooling towers without allocating arrays
+    // Count orthogonal synergy matches, adjacent cooling towers & uncooled hot neighbors without allocating arrays
     let synMatches = 0;
     let coolNeighbors = 0;
+    let hotNeighbors = 0;
     if (x > 0) {
       const nb = types[idx - 1]!;
       if (nb !== 0) {
         if ((synMask & (1 << nb)) !== 0) synMatches++;
         if (nb === 4) coolNeighbors++;
+        else if (nb === 1 || nb === 2) hotNeighbors++;
       }
     }
     if (x < GRID_COLS - 1) {
@@ -266,6 +268,7 @@ export function evaluatePackedCampusKernel(
       if (nb !== 0) {
         if ((synMask & (1 << nb)) !== 0) synMatches++;
         if (nb === 4) coolNeighbors++;
+        else if (nb === 1 || nb === 2) hotNeighbors++;
       }
     }
     if (y > 0) {
@@ -273,6 +276,7 @@ export function evaluatePackedCampusKernel(
       if (nb !== 0) {
         if ((synMask & (1 << nb)) !== 0) synMatches++;
         if (nb === 4) coolNeighbors++;
+        else if (nb === 1 || nb === 2) hotNeighbors++;
       }
     }
     if (y < GRID_ROWS - 1) {
@@ -280,6 +284,7 @@ export function evaluatePackedCampusKernel(
       if (nb !== 0) {
         if ((synMask & (1 << nb)) !== 0) synMatches++;
         if (nb === 4) coolNeighbors++;
+        else if (nb === 1 || nb === 2) hotNeighbors++;
       }
     }
 
@@ -332,8 +337,9 @@ export function evaluatePackedCampusKernel(
       buf.thermalDelta[idx] = tVal;
     } else if (tBase < 0) {
       const nf = code === 1 ? node.thermalScale : 1;
-      const localRelief = Math.max(0.7, 1 - coolNeighbors * 0.12);
-      const tDraw = -tBase * scale * nf * localRelief;
+      const uncooledBleed = coolNeighbors === 0 ? hotNeighbors * 0.08 : hotNeighbors * 0.02;
+      const localThermalFactor = Math.max(0.7, 1 - coolNeighbors * 0.12 + uncooledBleed);
+      const tDraw = -tBase * scale * nf * localThermalFactor;
       thermalLoad += tDraw;
       buf.thermalDelta[idx] = -tDraw;
     } else {
@@ -538,7 +544,7 @@ export function decodeBinarySnapshot(
   }
 
   const version = bytes[4]!;
-  if (version > BINARY_CODEC_VERSION) {
+  if (version < 1 || version > BINARY_CODEC_VERSION) {
     return { ok: false, error: `Unsupported binary codec v${version}.` };
   }
 

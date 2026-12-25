@@ -279,6 +279,7 @@ export function recruitScientist(
   state: GameState,
   scientistId: string,
 ): { state: GameState; ok: boolean; message: string } {
+  if (state.status !== 'playing') return { state, ok: false, message: 'Campaign has ended.' };
   const sci = state.scientists.find((s) => s.id === scientistId);
   if (!sci) return { state, ok: false, message: 'Scientist not found.' };
   if (sci.recruited) return { state, ok: false, message: `${sci.name} is already on your team.` };
@@ -319,6 +320,10 @@ export function assignScientist(
   scientistId: string,
   assignment: ScientistAssignment,
 ): { state: GameState; ok: boolean; message: string } {
+  if (state.status !== 'playing') return { state, ok: false, message: 'Campaign has ended.' };
+  if (assignment !== 'cleanroom' && assignment !== 'rd' && assignment !== 'sabbatical') {
+    return { state, ok: false, message: 'Invalid scientist assignment.' };
+  }
   const sci = state.scientists.find((s) => s.id === scientistId && s.recruited);
   if (!sci) return { state, ok: false, message: 'Recruit this scientist first.' };
 
@@ -339,6 +344,10 @@ export function scientistPaperPolicy(
   scientistId: string,
   policy: 'publish_open' | 'classify_secret' | 'counter_offer',
 ): { state: GameState; ok: boolean; message: string } {
+  if (state.status !== 'playing') return { state, ok: false, message: 'Campaign has ended.' };
+  if (policy !== 'publish_open' && policy !== 'classify_secret' && policy !== 'counter_offer') {
+    return { state, ok: false, message: 'Invalid publication policy.' };
+  }
   const sci = state.scientists.find((s) => s.id === scientistId && s.recruited);
   if (!sci) return { state, ok: false, message: 'Recruit this scientist first.' };
 

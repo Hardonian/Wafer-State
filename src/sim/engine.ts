@@ -12,6 +12,7 @@ import { createFrontierCharacters, createInitialCharacters, stepCharactersQuarte
 import { captureChronicleSnapshot, computePlayerValuationM } from './chronicle';
 import {
   acceptSideContract,
+  applyContractEvalResult,
   declineSideContract,
   evaluateSideContracts,
   generateEraSideContracts,
@@ -60,6 +61,7 @@ import {
 import type { CustomModPack } from './mods';
 import {
   type MutatorId,
+  areMutatorsLeaderboardEligible,
   evaluateNemesisSnapshot,
   getMutatorModifiers,
 } from './mutators';
@@ -73,19 +75,26 @@ import {
   getScientistAggregates,
   stepScientistsQuarter,
 } from './scientists';
-import { createStarterSkus, evaluateSkuPortfolio } from './skus';
-import { STORY_BEAT_BY_ID, findTriggeredStoryBeat } from './storyBeats';
+import {
+  type SkuPortfolioContext,
+  computeDieBinning,
+  createStarterSkus,
+  evaluateSkuPortfolio,
+} from './skus';
+import { STORY_BEAT_BY_ID, type StoryBeat, findTriggeredStoryBeat } from './storyBeats';
 import {
   createInitialSupplyChain,
   evaluateSupplyChainModifiers,
   stepSupplyChainQuarter,
 } from './supplyChain';
-import { TECH_BY_ID, canResearchTech } from './techTree';
+import { TECH_BY_ID, TECH_TREE, canResearchTech } from './techTree';
 import type {
   ActiveEffect,
   BuildingInstance,
   BuildingType,
   DifficultyId,
+  EventChoice,
+  GameEvent,
   GameState,
   GridTile,
   NodeTier,
@@ -295,9 +304,10 @@ export function evaluateCampus(state: GameState): {
   const baseCleanroomScore = BASE_CLEANROOM_SCORE + tech.cleanroomBonus + mutMod.cleanroomBonus;
   const baseTalentSkill = region.startingTalent + tech.talentBonus;
   const baseRdPerQuarter = 3 + corpBonus.bonusRdPerQuarter + sciBonus.bonusRd;
+  const safeLoanRate = clamp(state.macro?.interestRatePct ?? 4, 2.5, 12);
   const loanServiceM =
     state.bridgeLoanQuartersLeft > 0
-      ? Number((15 + (state.macro?.interestRatePct ?? 4) * 1.1).toFixed(1))
+      ? Number((15 + safeLoanRate * 1.1).toFixed(1))
       : 0;
   const baseUpkeepM =
     sciBonus.salaryM + laneSpec.costPerQuarterM * 0.5 + supplyMod.carryingAndSpotDeltaM + loanServiceM;
@@ -349,7 +359,7 @@ export function evaluateCampus(state: GameState): {
   let talentSkill = clamp(k.talentSkill, 15, 100);
   const waferStarts = k.waferStarts;
   let rdPerQuarter = k.rdPerQuarter;
-  const upkeepM = Math.max(2, k.upkeepM);
+  let upkeepM = Math.max(2, k.upkeepM);
   const tensionRelief = k.tensionRelief;
   const adjacencyYieldSum = k.adjacencyYieldSum;
   const lithoCount = k.lithoCount;
@@ -402,11 +412,19 @@ export function evaluateCampus(state: GameState): {
     adjacencyYieldBonus: avgLithoAdjacency,
   });
 
-  // Production & packaging coupling
-  const goodWafers = waferStarts * (yieldBreakdown.yieldPct / 100);
+  // Production, brownout scram droop & packaging FOUP backpressure coupling
+  const brownoutThroughputMult =
+    powerAdequacyRatio < 1.0 ? Math.max(0.45, Math.pow(powerAdequacyRatio, 0.85)) : 1.0;
+  const goodWafers = waferStarts * (yieldBreakdown.yieldPct / 100) * brownoutThroughputMult;
   const packagingDemand = goodWafers * node.packagingDemandScale;
   const packagingRatio = packagingDemand > 0 ? Math.min(1, packagingCapacity / packagingDemand) : 1;
   const shippedUnits = goodWafers * packagingRatio;
+
+  // Saturated packaging lines queue FOUP wafer pods in nitrogen hold cabinets (+storage upkeep)
+  if (packagingDemand > packagingCapacity * 1.05) {
+    const foupHoldCostM = Math.min(8, (packagingDemand - packagingCapacity) * 0.14);
+    upkeepM = Math.max(2, upkeepM + foupHoldCostM);
+  }
 
   // Geopolitical tariff drag from elevated tension + permanent Ironman tariff pressure + Defense Tariff Shield
   const ironmanTariffMult = 1 - (challengeSpec.permanentTariffPenalty ?? 0);
@@ -414,25 +432,59 @@ export function evaluateCampus(state: GameState): {
     state.tension > 45 ? Math.max(0.55, 1 - ((state.tension - 45) / 55) * 0.42) : 1.0;
   const tensionDrag = Math.min(1.08, rawTensionDrag + defSpec.tariffShieldBonus) * ironmanTariffMult;
 
-  // SKU die-binning bonus revenue (gentle when starter-only, scales when player designs GPUs/CPUs/Space SKUs)
+  const macroMod = state.macro
+    ? getMacroModifiers(state.macro)
+    : { demandMultiplier: 1, gpuMsrpMultiplier: 1, tensionBias: 0, materialSpotMultiplier: 1 };
+
+  const skuPortfolioCtx: SkuPortfolioContext = {
+    hasCryoCoolingTech: state.unlockedTechs.includes('cryo_cooling'),
+    hasThermalScientist: (state.scientists ?? []).some(
+      (s) => s.recruited && s.specialty === 'Thermal/Microfluidics Engineer',
+    ),
+    hasCompilerScientist: (state.scientists ?? []).some(
+      (s) => s.recruited && s.specialty === 'AI/Tensor Compiler Lead',
+    ),
+    unlockedTechCount: state.unlockedTechs.length,
+    tension: state.tension,
+    auditHeat: state.auditHeat ?? 0,
+    defenseTier: state.defenseTier ?? 0,
+    hasSpaceTech: state.unlockedTechs.includes('space_leo_sat'),
+    nodeQuartersOnCurrent: state.nodeQuartersOnCurrent,
+  };
+
+  // SKU die-binning bonus revenue (live Bottleneck Inspector + macro GPU MSRP coupled)
   const skuEval = evaluateSkuPortfolio(
     state.skus ?? [],
     yieldBreakdown.effectiveDefectDensity,
     shippedUnits,
     state.quarter,
-    sciBonus.gpuRevenueMult,
+    sciBonus.gpuRevenueMult * macroMod.gpuMsrpMultiplier,
     supplyMod.hbmAvailable,
+    skuPortfolioCtx,
   );
   const extraSkuRevM = Math.max(0, skuEval.bonusRevenueM - 6);
 
-  // Revenue calculation coupled with Macro-Economy demand wave & Rival price-war pressure
-  const macroMod = state.macro
-    ? getMacroModifiers(state.macro)
-    : { demandMultiplier: 1, tensionBias: 0, materialSpotMultiplier: 1 };
+  // Stamp primary active die-binning basis points (sum === 10000) into contiguous kernel buffer
+  const primaryActiveSku = skuEval.updatedSkus.find((s) => s.active);
+  const kernelBins = primaryActiveSku
+    ? primaryActiveSku.binSplit
+    : computeDieBinning(yieldBreakdown.effectiveDefectDensity, node.dieAreaCm2 * 100, 'monolithic');
+  SHARED_KERNEL_BUFFER.dieBinsBps[0] = kernelBins.flagshipPct * 100;
+  SHARED_KERNEL_BUFFER.dieBinsBps[1] = kernelBins.proPct * 100;
+  SHARED_KERNEL_BUFFER.dieBinsBps[2] = kernelBins.mainstreamPct * 100;
+  SHARED_KERNEL_BUFFER.dieBinsBps[3] = kernelBins.budgetPct * 100;
+  SHARED_KERNEL_BUFFER.dieBinsBps[4] = kernelBins.scrapPct * 100;
+
+  // Revenue calculation coupled with Overproduction MSRP softness, Macro demand wave & Rival price-war
   const priceWarMult = Math.max(0.88, 1 + (state.rivalPriceWarDelta ?? 0));
+  const demandCeiling = 34 + node.order * 9;
+  const effectivePaidUnits =
+    shippedUnits <= demandCeiling
+      ? shippedUnits
+      : demandCeiling + (shippedUnits - demandCeiling) * 0.64;
 
   const waferRevenueM =
-    shippedUnits *
+    effectivePaidUnits *
     node.revenuePerUnitM *
     1.52 *
     tensionDrag *
@@ -449,12 +501,14 @@ export function evaluateCampus(state: GameState): {
   const revenueM = Math.max(0, waferRevenueM + defenseRevM + extraSkuRevM + Math.max(0, eff.cashPerQuarterM));
   const netCashM = revenueM - upkeepM + Math.min(0, eff.cashPerQuarterM);
 
-  // Market share equilibrium dynamics
+  // Market share equilibrium dynamics (FOUP backpressure lag slows customer delivery satisfaction)
+  const foupDeliveryFactor = packagingRatio < 0.88 ? 0.93 : 1.0;
   const targetMarketShare = clamp(
     (shippedUnits * 0.92 * node.marketDemandWeight * region.modifiers.marketAccessBonus +
       tech.marketShareCapBonus +
       corpBonus.marketShareCapBonus) *
       (yieldBreakdown.yieldPct >= 65 ? 1.0 : 0.72) *
+      foupDeliveryFactor *
       tensionDrag,
     2,
     88,
@@ -464,9 +518,11 @@ export function evaluateCampus(state: GameState): {
     laneSpec.speedBonusShare * 0.3 +
     skuEval.benchmarkShareBonus;
 
-  // Tension growth: higher market share, leading-edge nodes, defense contracts & macro bias
+  // Tension growth: higher market share, leading-edge nodes, anti-snowball antitrust & defense contracts
   const prominenceHeat =
     (state.marketShare > 18 ? (state.marketShare - 18) * 0.05 : 0) +
+    (state.marketShare > 40 ? (state.marketShare - 40) * 0.035 : 0) +
+    corpBonus.ownedFoundryCount * 0.3 +
     (node.order >= 3 ? 0.65 : 0.15);
   const tensionDelta =
     (region.modifiers.tensionGrowthPerQuarter + prominenceHeat) * diff.tensionGrowthMultiplier +
@@ -587,6 +643,7 @@ function buildStarterGrid(regionId: RegionId): { grid: GridTile[][]; nextSeq: nu
       builtQuarter: 1,
       health: 'optimal',
       adjacencyBonus: 0,
+      investedCostM: BUILDINGS[type].costM,
     };
   };
 
@@ -662,7 +719,14 @@ export function createInitialState(options: CreateGameOptions): GameState {
   const startingNode: NodeTier =
     modScenario?.startingNode ?? scenarioSpec?.startingOverrides.activeNode ?? '28nm';
   const nodeOrd = NODE_ORDER.indexOf(startingNode);
-  const unlockedNodes: NodeTier[] = NODE_ORDER.slice(0, Math.max(1, nodeOrd + 1));
+  const preUnlockedNodeSet = new Set<NodeTier>(NODE_ORDER.slice(0, Math.max(1, nodeOrd + 1)));
+  for (const tid of scenarioSpec?.startingOverrides.unlockedTechs ?? []) {
+    const uNode = TECH_BY_ID[tid]?.unlocksNode;
+    if (uNode) preUnlockedNodeSet.add(uNode);
+  }
+  const unlockedNodes: NodeTier[] = Array.from(preUnlockedNodeSet).sort(
+    (a, b) => NODE_ORDER.indexOf(a) - NODE_ORDER.indexOf(b),
+  );
   const quartersLimit = modScenario?.quartersLimit ?? scenarioSpec?.quartersLimit ?? CAMPAIGN_QUARTERS;
 
   const macro = createInitialMacroEconomy();
@@ -850,6 +914,10 @@ export function createInitialState(options: CreateGameOptions): GameState {
     lastContractEraOffered: 1,
     activeMutators: resolvedMutators,
     nemesis: null,
+    leaderboardDisqualified:
+      resolvedDifficulty === 'cozy' ||
+      Boolean(options.modPack) ||
+      !areMutatorsLeaderboardEligible(resolvedMutators),
   };
 
   const evaluated = evaluateCampus(baseState);
@@ -890,7 +958,10 @@ export function placeBuilding(
   type: BuildingType,
 ): { state: GameState; ok: boolean; error?: string } {
   if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
-  if (x < 0 || x >= GRID_COLS || y < 0 || y >= GRID_ROWS) {
+  if (!Object.prototype.hasOwnProperty.call(BUILDINGS, type)) {
+    return { state, ok: false, error: 'Unknown building type.' };
+  }
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= GRID_COLS || y < 0 || y >= GRID_ROWS) {
     return { state, ok: false, error: 'Tile out of bounds.' };
   }
   const tile = state.grid[y]?.[x];
@@ -918,6 +989,7 @@ export function placeBuilding(
               builtQuarter: state.quarter,
               health: 'optimal' as const,
               adjacencyBonus: 0,
+              investedCostM: cost,
             },
           }
         : t,
@@ -955,24 +1027,8 @@ export function placeBuilding(
     yieldBreakdown: evaluated.yieldBreakdown,
   };
   const cEval = evaluateSideContracts(postBuildDraft);
-  const cDone = cEval.completedNow.length > 0;
-  const cueSeq = (state.rewardCueSeq ?? 0) + (cDone ? 1 : 0);
-  const nextState: GameState = {
-    ...postBuildDraft,
-    cashM: Number((postBuildDraft.cashM + cEval.cashDeltaM).toFixed(1)),
-    rdPoints: Number((postBuildDraft.rdPoints + cEval.rdDelta).toFixed(1)),
-    sideContracts: cEval.nextContracts,
-    contractsCompleted: (state.contractsCompleted ?? 0) + cEval.completedNow.length,
-    rewardCueSeq: cueSeq,
-    lastRewardCue: cDone
-      ? {
-          kind: 'contract_complete',
-          quarter: state.quarter,
-          seq: cueSeq,
-          label: cEval.completedNow[0]!.title,
-        }
-      : state.lastRewardCue,
-  };
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const nextState = applyContractEvalResult(postBuildDraft, cEval, mutMod.tensionFloor);
   const newAch = evaluateAchievements(nextState, nextState.unlockedAchievements);
   return {
     ok: true,
@@ -990,6 +1046,9 @@ export function upgradeBuilding(
   y: number,
 ): { state: GameState; ok: boolean; error?: string } {
   if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= GRID_COLS || y < 0 || y >= GRID_ROWS) {
+    return { state, ok: false, error: 'Tile out of bounds.' };
+  }
   const tile = state.grid[y]?.[x];
   if (!tile || !tile.building) return { state, ok: false, error: 'No building on tile.' };
   if (tile.building.level >= 3) return { state, ok: false, error: 'Already at max Tier 3.' };
@@ -1000,10 +1059,13 @@ export function upgradeBuilding(
   }
 
   const nextLevel = (tile.building.level + 1) as 2 | 3;
+  const fallbackInvested =
+    BUILDINGS[tile.building.type].costM * (tile.building.level === 1 ? 1 : 1.85);
+  const nextInvested = (tile.building.investedCostM ?? fallbackInvested) + cost;
   const nextGrid = state.grid.map((row, ry) =>
     row.map((t, rx) =>
       rx === x && ry === y && t.building
-        ? { ...t, building: { ...t.building, level: nextLevel } }
+        ? { ...t, building: { ...t.building, level: nextLevel, investedCostM: nextInvested } }
         : t,
     ),
   );
@@ -1043,16 +1105,29 @@ export function upgradeBuilding(
   };
 }
 
+export function getBuildingDemolishRefundM(state: GameState, b: BuildingInstance): number {
+  const fallbackInvested =
+    BUILDINGS[b.type].costM * (b.level === 1 ? 1 : b.level === 2 ? 1.85 : 3.1);
+  const actualInvested = b.investedCostM ?? fallbackInvested;
+  // Conservation cap: salvage refund can NEVER exceed 50% of actual CapEx paid for this tile
+  const maxInvestedRefund = Math.floor(actualInvested * 0.5);
+  const marketRefund = Math.round(getEffectiveBuildCostM(state, b.type) * 0.5 * b.level);
+  return Math.max(4, Math.min(maxInvestedRefund, marketRefund));
+}
+
 export function demolishBuilding(
   state: GameState,
   x: number,
   y: number,
 ): { state: GameState; ok: boolean; error?: string } {
   if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= GRID_COLS || y < 0 || y >= GRID_ROWS) {
+    return { state, ok: false, error: 'Tile out of bounds.' };
+  }
   const tile = state.grid[y]?.[x];
   if (!tile || !tile.building) return { state, ok: false, error: 'No building to demolish.' };
 
-  const refund = Math.round(getEffectiveBuildCostM(state, tile.building.type) * 0.5 * tile.building.level);
+  const refund = getBuildingDemolishRefundM(state, tile.building);
   const nextGrid = state.grid.map((row, ry) =>
     row.map((t, rx) => (rx === x && ry === y ? { ...t, building: null } : t)),
   );
@@ -1089,6 +1164,7 @@ export function selectActiveNode(
   state: GameState,
   node: NodeTier,
 ): { state: GameState; ok: boolean; error?: string } {
+  if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
   if (!state.unlockedNodes.includes(node)) {
     return { state, ok: false, error: `${node} is not unlocked yet.` };
   }
@@ -1184,23 +1260,34 @@ export function researchTech(
   };
 }
 
-export function resolveEvent(
+export interface EventChoiceDeltaPreview {
+  choice: EventChoice;
+  cashDeltaM: number;
+  rdDelta: number;
+  tensionDelta: number;
+  marketShareDelta: number;
+  auditHeatDelta: number;
+  isSupplyMitigated: boolean;
+  costMitigation: number;
+  ministerIdUsed: string | null;
+}
+
+/**
+ * Single-source-of-truth Event Choice delta calculator shared by EventModal UI chips and resolveEvent().
+ * Accounts for Dual-Source supply mitigation, mutator grant multipliers, and boundary clamping.
+ */
+export function previewEventChoiceDeltas(
   state: GameState,
+  event: GameEvent,
   choiceIndex: 0 | 1 | 2,
-): { state: GameState; ok: boolean; error?: string } {
-  if (!state.pendingEvent) return { state, ok: false, error: 'No pending event.' };
-  const event = EVENT_BY_ID[state.pendingEvent.eventId];
-  if (!event) return { state, ok: false, error: 'Event definition missing.' };
-
-  const leverageChoice =
-    choiceIndex === 2 ? getConditionalEventChoice(event, state) : null;
-  if (choiceIndex === 2 && !leverageChoice) {
-    return { state, ok: false, error: 'Conditional leverage choice is not available.' };
-  }
+): EventChoiceDeltaPreview | null {
+  if (choiceIndex !== 0 && choiceIndex !== 1 && choiceIndex !== 2) return null;
+  const leverageChoice = choiceIndex === 2 ? getConditionalEventChoice(event, state) : null;
+  if (choiceIndex === 2 && !leverageChoice) return null;
   const choice = choiceIndex === 2 ? leverageChoice! : event.choices[choiceIndex];
-  const techAgg = getTechAggregate(state.unlockedTechs);
+  if (!choice) return null;
 
-  // Dual-source tech softens supply-event negative cash/defect costs
+  const techAgg = getTechAggregate(state.unlockedTechs);
   const isSupplyMitigated =
     (event.category === 'supply' || event.id === 'rare_earth_embargo') &&
     techAgg.supplyEventMitigation > 0;
@@ -1212,6 +1299,61 @@ export function resolveEvent(
     rawCash < 0
       ? Math.round(rawCash * costMitigation)
       : Math.round(rawCash * mutMod.grantCashMultiplier);
+
+  const nextCashM = Number((state.cashM + adjCash).toFixed(1));
+  const nextRd = Number((state.rdPoints + (choice.immediate.rd ?? 0)).toFixed(1));
+  const nextTension = Number(
+    clamp(state.tension + (choice.immediate.tension ?? 0), mutMod.tensionFloor, 100).toFixed(1),
+  );
+  const nextShare = Number(
+    clamp(state.marketShare + (choice.immediate.marketShare ?? 0), 1, 95).toFixed(1),
+  );
+  const nextAudit = Number(
+    clamp(state.auditHeat + (choice.immediate.auditHeat ?? 0), 0, 100).toFixed(1),
+  );
+
+  const minister =
+    choiceIndex === 2 && choice.id.startsWith('lev_minister_')
+      ? state.characters.find((c) => c.archetype === 'Trade Minister' && c.leverage >= 25)
+      : undefined;
+
+  return {
+    choice,
+    cashDeltaM: Number((nextCashM - state.cashM).toFixed(1)),
+    rdDelta: Number((nextRd - state.rdPoints).toFixed(1)),
+    tensionDelta: Number((nextTension - state.tension).toFixed(1)),
+    marketShareDelta: Number((nextShare - state.marketShare).toFixed(1)),
+    auditHeatDelta: Number((nextAudit - state.auditHeat).toFixed(1)),
+    isSupplyMitigated,
+    costMitigation,
+    ministerIdUsed: minister?.id ?? null,
+  };
+}
+
+export function resolveEvent(
+  state: GameState,
+  choiceIndex: 0 | 1 | 2,
+): { state: GameState; ok: boolean; error?: string } {
+  if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  if (!state.pendingEvent) return { state, ok: false, error: 'No pending event.' };
+  const event = EVENT_BY_ID[state.pendingEvent.eventId];
+  if (!event) return { state, ok: false, error: 'Event definition missing.' };
+
+  const preview = previewEventChoiceDeltas(state, event, choiceIndex);
+  if (!preview) {
+    return {
+      state,
+      ok: false,
+      error:
+        choiceIndex === 2
+          ? 'Conditional leverage choice is not available.'
+          : 'Invalid event choice index.',
+    };
+  }
+
+  const { choice, isSupplyMitigated, costMitigation, ministerIdUsed } = preview;
+  const rawCash = choice.immediate.cashM ?? 0;
+  const adjCash = preview.cashDeltaM;
 
   const nextEffects = [...state.activeEffects];
   if (choice.ongoing) {
@@ -1229,15 +1371,23 @@ export function resolveEvent(
     });
   }
 
+  // Consume 15 political leverage when invoking an allied Trade Minister backchannel
+  const nextCharacters = ministerIdUsed
+    ? state.characters.map((c) =>
+        c.id === ministerIdUsed ? { ...c, leverage: clamp(c.leverage - 15, 0, 100) } : c,
+      )
+    : state.characters;
+
   const fabUnlock = addUnique(state.unlockedFabipedia, [event.fabipediaId]);
 
   const draft: GameState = {
     ...state,
-    cashM: Number((state.cashM + adjCash).toFixed(1)),
-    rdPoints: Number((state.rdPoints + (choice.immediate.rd ?? 0)).toFixed(1)),
-    tension: clamp(state.tension + (choice.immediate.tension ?? 0), mutMod.tensionFloor, 100),
-    marketShare: clamp(state.marketShare + (choice.immediate.marketShare ?? 0), 1, 95),
-    auditHeat: clamp(state.auditHeat + (choice.immediate.auditHeat ?? 0), 0, 100),
+    cashM: Number((state.cashM + preview.cashDeltaM).toFixed(1)),
+    rdPoints: Number((state.rdPoints + preview.rdDelta).toFixed(1)),
+    tension: Number((state.tension + preview.tensionDelta).toFixed(1)),
+    marketShare: Number((state.marketShare + preview.marketShareDelta).toFixed(1)),
+    auditHeat: Number((state.auditHeat + preview.auditHeatDelta).toFixed(1)),
+    characters: nextCharacters,
     activeEffects: nextEffects,
     pendingEvent: null,
     unlockedFabipedia: fabUnlock.next,
@@ -1266,6 +1416,7 @@ export function resolveEvent(
     ok: true,
     state: {
       ...draft,
+      lowestCashM: Math.min(state.lowestCashM, draft.cashM),
       grid: evaluated.updatedGrid,
       resources: evaluated.resources,
       yieldBreakdown: evaluated.yieldBreakdown,
@@ -1465,6 +1616,21 @@ export function advanceQuarter(state: GameState): GameState {
     getScientistAggregates(aiStep.nextScientists).gpuRevenueMult *
       getMacroModifiers(macroStep.nextMacro).gpuMsrpMultiplier,
     supplyModNext.hbmAvailable,
+    {
+      hasCryoCoolingTech: state.unlockedTechs.includes('cryo_cooling'),
+      hasThermalScientist: aiStep.nextScientists.some(
+        (s) => s.recruited && s.specialty === 'Thermal/Microfluidics Engineer',
+      ),
+      hasCompilerScientist: aiStep.nextScientists.some(
+        (s) => s.recruited && s.specialty === 'AI/Tensor Compiler Lead',
+      ),
+      unlockedTechCount: state.unlockedTechs.length,
+      tension: state.tension,
+      auditHeat: state.auditHeat,
+      defenseTier: state.defenseTier,
+      hasSpaceTech: state.unlockedTechs.includes('space_leo_sat'),
+      nodeQuartersOnCurrent: state.nodeQuartersOnCurrent + 1,
+    },
   );
 
   // Apply quarter cashflow (+ dividends - logistics penalty - whistleblower fine), R&D, share, tension
@@ -1589,6 +1755,7 @@ export function advanceQuarter(state: GameState): GameState {
     rivalPriceWarDelta: aiStep.playerRevenueMultDelta,
     bridgeLoanQuartersLeft: Math.max(0, state.bridgeLoanQuartersLeft - 1),
     opsThisQuarter: 0,
+    supplierSwitchesThisQuarter: 0,
     backroomCooldowns: Object.fromEntries(
       Object.entries(state.backroomCooldowns ?? {})
         .map(([k, v]) => [k, v - 1] as const)
@@ -1871,24 +2038,56 @@ export function advanceMultipleQuarters(
   return { state: current, quartersAdvanced: advanced };
 }
 
+export function previewStoryBeatChoiceDeltas(
+  state: GameState,
+  beat: StoryBeat,
+  choiceIndex: 0 | 1,
+) {
+  if (choiceIndex !== 0 && choiceIndex !== 1) return null;
+  const ch = beat.choices[choiceIndex];
+  if (!ch) return null;
+  const mutMod = getMutatorModifiers(state.activeMutators);
+  const nextCashM = Number((state.cashM + (ch.cashDeltaM ?? 0)).toFixed(1));
+  const nextRd = Number((state.rdPoints + (ch.rdDelta ?? 0)).toFixed(1));
+  const nextTension = Number(
+    clamp(state.tension + (ch.tensionDelta ?? 0), mutMod.tensionFloor, 100).toFixed(1),
+  );
+  const nextShare = Number(
+    clamp(state.marketShare + (ch.marketShareDelta ?? 0), 1, 95).toFixed(1),
+  );
+  const nextAudit = Number(
+    clamp(state.auditHeat + (ch.auditHeatDelta ?? 0), 0, 100).toFixed(1),
+  );
+  return {
+    choice: ch,
+    cashDeltaM: Number((nextCashM - state.cashM).toFixed(1)),
+    rdDelta: Number((nextRd - state.rdPoints).toFixed(1)),
+    tensionDelta: Number((nextTension - state.tension).toFixed(1)),
+    marketShareDelta: Number((nextShare - state.marketShare).toFixed(1)),
+    auditHeatDelta: Number((nextAudit - state.auditHeat).toFixed(1)),
+  };
+}
+
 export function resolveStoryBeat(
   state: GameState,
   choiceIndex: 0 | 1,
 ): { state: GameState; ok: boolean; message: string } {
+  if (state.status !== 'playing') return { state, ok: false, message: 'Campaign has ended.' };
   if (!state.pendingStoryBeatId) return { state, ok: false, message: 'No active story transmission.' };
   const beat = STORY_BEAT_BY_ID[state.pendingStoryBeatId];
   if (!beat) return { state: { ...state, pendingStoryBeatId: null }, ok: false, message: 'Unknown story beat.' };
-  const ch = beat.choices[choiceIndex];
-  if (!ch) return { state, ok: false, message: 'Invalid story choice.' };
+  const preview = previewStoryBeatChoiceDeltas(state, beat, choiceIndex);
+  if (!preview) return { state, ok: false, message: 'Invalid story choice.' };
+  const ch = preview.choice;
 
   const fab = addUnique(state.unlockedFabipedia, [beat.fabipediaId]);
   const draft: GameState = {
     ...state,
-    cashM: Number((state.cashM + (ch.cashDeltaM ?? 0)).toFixed(1)),
-    rdPoints: Number((state.rdPoints + (ch.rdDelta ?? 0)).toFixed(1)),
-    tension: Number(clamp(state.tension + (ch.tensionDelta ?? 0), 0, 100).toFixed(1)),
-    marketShare: Number(clamp(state.marketShare + (ch.marketShareDelta ?? 0), 1, 95).toFixed(1)),
-    auditHeat: Number(clamp(state.auditHeat + (ch.auditHeatDelta ?? 0), 0, 100).toFixed(1)),
+    cashM: Number((state.cashM + preview.cashDeltaM).toFixed(1)),
+    rdPoints: Number((state.rdPoints + preview.rdDelta).toFixed(1)),
+    tension: Number((state.tension + preview.tensionDelta).toFixed(1)),
+    marketShare: Number((state.marketShare + preview.marketShareDelta).toFixed(1)),
+    auditHeat: Number((state.auditHeat + preview.auditHeatDelta).toFixed(1)),
     storyFlags: Array.from(new Set([...state.storyFlags, ch.setsFlag])),
     seenStoryBeatIds: Array.from(new Set([...state.seenStoryBeatIds, beat.id])),
     pendingStoryBeatId: null,
@@ -1912,6 +2111,7 @@ export function resolveStoryBeat(
     message: `${beat.speakerName}: "${ch.label}" locked in (${ch.effectText}).`,
     state: {
       ...draft,
+      lowestCashM: Math.min(state.lowestCashM, draft.cashM),
       grid: ev.updatedGrid,
       resources: ev.resources,
       yieldBreakdown: ev.yieldBreakdown,
@@ -1920,6 +2120,14 @@ export function resolveStoryBeat(
 }
 
 export function enableEndlessMode(state: GameState): GameState {
+  if (
+    state.status !== 'won' &&
+    state.status !== 'won_space' &&
+    state.status !== 'won_takeover' &&
+    !state.endlessMode
+  ) {
+    return state;
+  }
   return {
     ...state,
     endlessMode: true,
@@ -1929,7 +2137,7 @@ export function enableEndlessMode(state: GameState): GameState {
 
 /**
  * Hardware-Tycoon-inspired Emergency CapEx Bridge Loan (+$90M one-time restructuring lifeline)
- * with quarterly debt service tied to live macro.interestRatePct.
+ * with quarterly debt service tied to live macro.interestRatePct (clamped >= 2.5% so repayment > principal).
  */
 export function takeEmergencyBridgeLoan(
   state: GameState,
@@ -1938,7 +2146,7 @@ export function takeEmergencyBridgeLoan(
   if (state.bridgeLoanTaken) {
     return { state, ok: false, message: 'Emergency Bridge Credit Line already used this campaign.' };
   }
-  const rate = state.macro?.interestRatePct ?? 4.0;
+  const rate = clamp(state.macro?.interestRatePct ?? 4.0, 2.5, 12.0);
   const qtrPayment = Number((15 + rate * 1.1).toFixed(1));
   const draft: GameState = {
     ...state,
@@ -2084,7 +2292,10 @@ export function evaluateCampusReferenceJS(state: GameState): {
         coolingCapacity += def.thermal * scale * (1 + adj) * region.modifiers.coolingMultiplier * tech.coolingMultiplier * eff.coolingMultiplier * sciBonus.coolingMult;
       } else if (def.thermal < 0) {
         const coolNb = nbs.filter((n) => n.type === 'cooling_tower').length;
-        thermalLoad += Math.abs(def.thermal) * scale * (b.type === 'litho_bay' ? node.thermalScale : 1) * Math.max(0.7, 1 - coolNb * 0.12);
+        const hotNb = nbs.filter((n) => n.type === 'litho_bay' || n.type === 'packaging_fab').length;
+        const uncooledBleed = coolNb === 0 ? hotNb * 0.08 : hotNb * 0.02;
+        const localThermalFactor = Math.max(0.7, 1 - coolNb * 0.12 + uncooledBleed);
+        thermalLoad += Math.abs(def.thermal) * scale * (b.type === 'litho_bay' ? node.thermalScale : 1) * localThermalFactor;
       }
       if (def.waferOutput > 0) {
         waferStarts += def.waferOutput * scale * (1 + adj * 0.65) * corpBonus.waferOutputMult;
@@ -2110,6 +2321,9 @@ export function acceptContractAction(
   state: GameState,
   contractId: string,
 ): { state: GameState; ok: boolean; completedImmediately: boolean } {
+  if (state.status !== 'playing') {
+    return { state, ok: false, completedImmediately: false };
+  }
   const res = acceptSideContract(state.sideContracts ?? [], contractId);
   if (!res.accepted) {
     return { state, ok: false, completedImmediately: false };
@@ -2121,31 +2335,11 @@ export function acceptContractAction(
   const check = evaluateSideContracts(draft);
   const doneNow = check.completedNow.length > 0;
   const mutMod = getMutatorModifiers(state.activeMutators);
-  const cueSeq = (state.rewardCueSeq ?? 0) + (doneNow ? 1 : 0);
 
   return {
     ok: true,
     completedImmediately: doneNow,
-    state: {
-      ...draft,
-      cashM: Number((draft.cashM + check.cashDeltaM).toFixed(1)),
-      rdPoints: Number((draft.rdPoints + check.rdDelta).toFixed(1)),
-      tension: Number(
-        clamp(draft.tension + check.tensionDelta, mutMod.tensionFloor, 100).toFixed(1),
-      ),
-      marketShare: Number(clamp(draft.marketShare + check.marketShareDelta, 1, 95).toFixed(1)),
-      sideContracts: check.nextContracts,
-      contractsCompleted: (state.contractsCompleted ?? 0) + check.completedNow.length,
-      rewardCueSeq: cueSeq,
-      lastRewardCue: doneNow
-        ? {
-            kind: 'contract_complete',
-            quarter: state.quarter,
-            seq: cueSeq,
-            label: check.completedNow[0]!.title,
-          }
-        : state.lastRewardCue,
-    },
+    state: applyContractEvalResult(draft, check, mutMod.tensionFloor),
   };
 }
 
@@ -2156,6 +2350,7 @@ export function declineContractAction(
   state: GameState,
   contractId: string,
 ): { state: GameState; ok: boolean } {
+  if (state.status !== 'playing') return { state, ok: false };
   const res = declineSideContract(state.sideContracts ?? [], contractId);
   if (!res.declined) return { state, ok: false };
   return {
@@ -2164,5 +2359,212 @@ export function declineContractAction(
       ...state,
       sideContracts: res.contracts,
     },
+  };
+}
+
+/* ==================== PURE PRE-COMMIT FORECAST & GHOST-BUILD SELECTORS ==================== */
+
+export interface BuildPlacementPreview {
+  costM: number;
+  affordable: boolean;
+  synergyPct: number;
+  padBonusMatch: boolean;
+  netCashDeltaM: number;
+  yieldDeltaPct: number;
+  powerNetDeltaMW: number;
+  upwNetDeltaML: number;
+  thermalNetDelta: number;
+  rdDelta: number;
+}
+
+/**
+ * Computes exact pre-build net deltas using the real typed-array kernel before placing a building,
+ * guaranteeing 100% parity between ghost-placement tooltips and actual post-build telemetry.
+ */
+export function previewBuildPlacement(
+  state: GameState,
+  x: number,
+  y: number,
+  type: BuildingType,
+): BuildPlacementPreview | null {
+  if (x < 0 || x >= GRID_COLS || y < 0 || y >= GRID_ROWS) return null;
+  const tile = state.grid[y]?.[x];
+  if (!tile || tile.building) return null;
+
+  const costM = getEffectiveBuildCostM(state, type);
+  const draftGrid = state.grid.map((row, ry) =>
+    row.map((t, rx) =>
+      rx === x && ry === y
+        ? {
+            ...t,
+            building: {
+              id: 'preview_ghost',
+              type,
+              level: 1 as const,
+              x,
+              y,
+              builtQuarter: state.quarter,
+              health: 'optimal' as const,
+              adjacencyBonus: 0,
+              investedCostM: costM,
+            },
+          }
+        : t,
+    ),
+  );
+  const after = evaluateCampus({ ...state, grid: draftGrid });
+  const placedBuilding = after.updatedGrid[y]?.[x]?.building;
+  const curRes = state.resources;
+  const nxtRes = after.resources;
+  const padMatch =
+    (type === 'upw_plant' && tile.padBonus === 'aquifer') ||
+    (type === 'cooling_tower' && tile.padBonus === 'geothermal_cool') ||
+    (type === 'power_substation' && tile.padBonus === 'grid_trunk') ||
+    ((type === 'litho_bay' || type === 'cleanroom_hepa') && tile.padBonus === 'clean_foundation');
+
+  return {
+    costM,
+    affordable: state.cashM >= costM,
+    synergyPct: Math.round((placedBuilding?.adjacencyBonus ?? 0) * 100),
+    padBonusMatch: padMatch,
+    netCashDeltaM: Number((nxtRes.netCashM - curRes.netCashM).toFixed(1)),
+    yieldDeltaPct: Number((after.yieldBreakdown.yieldPct - state.yieldBreakdown.yieldPct).toFixed(1)),
+    powerNetDeltaMW: Number(
+      (nxtRes.powerSupplyMW - nxtRes.powerDemandMW - (curRes.powerSupplyMW - curRes.powerDemandMW)).toFixed(1),
+    ),
+    upwNetDeltaML: Number(
+      (nxtRes.upwSupplyML - nxtRes.upwDemandML - (curRes.upwSupplyML - curRes.upwDemandML)).toFixed(1),
+    ),
+    thermalNetDelta: Number(
+      (nxtRes.coolingCapacity - nxtRes.thermalLoad - (curRes.coolingCapacity - curRes.thermalLoad)).toFixed(1),
+    ),
+    rdDelta: nxtRes.rdPerQuarter - curRes.rdPerQuarter,
+  };
+}
+
+export interface EndQuarterForecast {
+  projectedCashDeltaM: number;
+  projectedEndingCashM: number;
+  powerHeadroomMW: number;
+  upwHeadroomML: number;
+  thermalHeadroom: number;
+  packagingHeadroom: number;
+  projectedYieldPct: number;
+  projectedRdDelta: number;
+  crisisRadarLabel: string;
+  crisisSeverity: 'clear' | 'warning' | 'danger';
+  nextPayoffLabel: string;
+  microDecisionLabel: string;
+}
+
+/**
+ * Computes the End-Quarter Forecast Strip & Civ-VI-style Next-Payoff Telegraph
+ * BEFORE committing the turn so every single quarter Q1-Q40 surfaces clear agency & foresight.
+ */
+export function computeEndQuarterForecast(state: GameState): EndQuarterForecast {
+  const r = state.resources;
+  const dividendsEstM = (state.corps ?? []).reduce(
+    (sum, c) => (c.playerStakePct > 0 ? sum + c.marketCapM * 0.014 * (c.playerStakePct / 100) : sum),
+    0,
+  );
+  const projectedCashDeltaM = Number((r.netCashM + dividendsEstM).toFixed(1));
+  const projectedEndingCashM = Number((state.cashM + projectedCashDeltaM).toFixed(1));
+  const powerHeadroomMW = Number((r.powerSupplyMW - r.powerDemandMW).toFixed(1));
+  const upwHeadroomML = Number((r.upwSupplyML - r.upwDemandML).toFixed(1));
+  const thermalHeadroom = Number((r.coolingCapacity - r.thermalLoad).toFixed(1));
+  const packagingHeadroom = Number((r.packagingCapacity - r.packagingDemand).toFixed(1));
+
+  let crisisRadarLabel = 'Radar Clear';
+  let crisisSeverity: EndQuarterForecast['crisisSeverity'] = 'clear';
+  if (state.upcomingCrisis) {
+    crisisRadarLabel = `${state.upcomingCrisis.title} in ${state.upcomingCrisis.etaQuarters}Q`;
+    crisisSeverity = state.upcomingCrisis.etaQuarters <= 1 ? 'danger' : 'warning';
+  } else if (state.tension >= 85) {
+    crisisRadarLabel = `Embargo Redline (${Math.round(state.tension)}/100)`;
+    crisisSeverity = 'danger';
+  } else if (powerHeadroomMW < 0 || upwHeadroomML < 0 || thermalHeadroom < 0) {
+    crisisRadarLabel =
+      powerHeadroomMW < 0
+        ? `Brownout (${powerHeadroomMW} MW)`
+        : upwHeadroomML < 0
+          ? `UPW Deficit (${upwHeadroomML} ML/day)`
+          : `Thermal Drift (${thermalHeadroom} W)`;
+    crisisSeverity = 'warning';
+  }
+
+  // Next-Payoff Telegraph (guaranteed non-empty every turn Q1-Q40)
+  let nextPayoffLabel = '';
+  const availableTechs = TECH_TREE.filter((t) => {
+    if (state.unlockedTechs.includes(t.id)) return false;
+    return t.prerequisites.every((p) => state.unlockedTechs.includes(p));
+  }).sort((a, b) => a.costRd - b.costRd);
+
+  const readyTech = availableTechs.find((t) => state.rdPoints >= t.costRd);
+  const nextTech = availableTechs[0];
+  const activeContract = (state.sideContracts ?? []).find((c) => c.status === 'active');
+
+  if (readyTech) {
+    nextPayoffLabel = `Tech Ready Now: ${readyTech.nickname}`;
+  } else if (
+    state.unlockedTechs.includes('space_leo_sat') &&
+    state.launchWindowCountdown > 0 &&
+    state.launchWindowCountdown <= 2
+  ) {
+    nextPayoffLabel = `Launch Window in ${state.launchWindowCountdown}Q`;
+  } else if (activeContract && activeContract.target - activeContract.progress <= 2) {
+    const rem = Math.max(1, activeContract.target - activeContract.progress);
+    nextPayoffLabel = `${activeContract.title} (${rem} ${activeContract.unit} left)`;
+  } else if (nextTech) {
+    const etaQ = Math.max(1, Math.ceil((nextTech.costRd - state.rdPoints) / Math.max(1, r.rdPerQuarter)));
+    nextPayoffLabel = `${nextTech.nickname} in ${etaQ}Q`;
+  } else {
+    const macroRem = Math.max(1, state.macro.phaseDuration - state.macro.quartersInPhase + 1);
+    nextPayoffLabel = `Macro Shift in ${macroRem}Q`;
+  }
+
+  // Actionable Micro-Decision Telegraph (eliminates dead/empty turns across Q1-Q40)
+  let microDecisionLabel = '';
+  const offeredContract = (state.sideContracts ?? []).find((c) => c.status === 'offered');
+  const poachSci = (state.scientists ?? []).find((s) => s.recruited && s.poachAlertActive);
+  const burnedSci = (state.scientists ?? []).find((s) => s.recruited && s.burnout >= 68 && s.assignment !== 'sabbatical');
+  const agingSku = (state.skus ?? []).find(
+    (s) => s.active && (s.marketPhase === 'oversupply' || s.marketPhase === 'end_of_life'),
+  );
+
+  if (state.incomingTakeoverBid) {
+    microDecisionLabel = `Defend ${state.incomingTakeoverBid.corpName} Bid!`;
+  } else if (readyTech) {
+    microDecisionLabel = `Unlock ${readyTech.nickname} (T)`;
+  } else if (poachSci) {
+    microDecisionLabel = `Counter-offer ${poachSci.name}`;
+  } else if (offeredContract) {
+    microDecisionLabel = `Review Contract: ${offeredContract.title}`;
+  } else if (burnedSci) {
+    microDecisionLabel = `Rest ${burnedSci.name} (Burnout ${burnedSci.burnout})`;
+  } else if (agingSku) {
+    microDecisionLabel = `Refresh Aging SKU: ${agingSku.architecture.codename}`;
+  } else if (state.corpDeals.length > 0) {
+    microDecisionLabel = `${state.corpDeals.length} Corp Pact${state.corpDeals.length === 1 ? '' : 's'} Open (G)`;
+  } else {
+    const cheapestCost = getEffectiveBuildCostM(state, 'upw_plant');
+    microDecisionLabel =
+      state.cashM >= cheapestCost + 18
+        ? 'Expand / Upgrade Cleanroom Bay'
+        : 'Bank Cash & Ramp Node Maturity';
+  }
+
+  return {
+    projectedCashDeltaM,
+    projectedEndingCashM,
+    powerHeadroomMW,
+    upwHeadroomML,
+    thermalHeadroom,
+    packagingHeadroom,
+    projectedYieldPct: state.yieldBreakdown.yieldPct,
+    projectedRdDelta: r.rdPerQuarter,
+    crisisRadarLabel,
+    crisisSeverity,
+    nextPayoffLabel,
+    microDecisionLabel,
   };
 }

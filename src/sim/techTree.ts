@@ -308,10 +308,11 @@ export const TECH_TREE: TechNodeDefinition[] = [
     nickname: 'Orbit Chips',
     costRd: 42,
     prerequisites: ['node_14nm'],
-    summary: 'Unlocks the Space Era, orbital skybox telemetry, LEO compute SKUs, and Launch Windows every 4 quarters.',
+    summary: 'Unlocks the Space Era, orbital telemetry (+8% R&D speed), LEO compute SKUs, and Launch Windows every 4 quarters.',
     fabipediaId: 'space_leo_constellations',
     effects: {
       marketShareCapBonus: 4,
+      rdMultiplier: 1.08,
     },
   },
   {
@@ -322,10 +323,12 @@ export const TECH_TREE: TechNodeDefinition[] = [
     nickname: 'Space Wi-Fi',
     costRd: 58,
     prerequisites: ['space_leo_sat'],
-    summary: '+14% Orbital Launch success probability, -6% radiation defects, and stronger Aegis Orbital ties.',
+    summary: '+14% Orbital Launch success probability, -6% radiation defects, -0.5 tension/qtr, and +4% share ceiling.',
     fabipediaId: 'space_cosmic_rays',
     effects: {
       defectMultiplier: 0.94,
+      tensionPerQuarterDelta: -0.5,
+      marketShareCapBonus: 4,
     },
   },
   {
@@ -494,8 +497,10 @@ export function canResearchTech(
   unlockedTechs: readonly string[],
   rdPoints: number,
 ): { ok: boolean; reason?: string } {
-  const tech = TECH_BY_ID[techId];
-  if (!tech) return { ok: false, reason: 'Unknown technology' };
+  if (!Object.prototype.hasOwnProperty.call(TECH_BY_ID, techId)) {
+    return { ok: false, reason: 'Unknown technology' };
+  }
+  const tech = TECH_BY_ID[techId]!;
   if (unlockedTechs.includes(techId)) return { ok: false, reason: 'Already researched' };
   const missing = tech.prerequisites.filter((p) => !unlockedTechs.includes(p));
   if (missing.length > 0) {

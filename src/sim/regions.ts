@@ -5,6 +5,7 @@ export interface RegionDefinition {
   name: string;
   tagline: string;
   shortBlurb: string;
+  recommendedFirstRun?: boolean;
   fabipediaId: string;
   palette: {
     ground: string;
@@ -38,9 +39,9 @@ export const REGIONS: Record<RegionId, RegionDefinition> = {
   'pacific-island': {
     id: 'pacific-island',
     name: 'Pacific Island Hub',
-    tagline: 'Dense talent cluster & precision supply web',
+    tagline: 'Fast R&D cluster & high-yield veteran workforce',
     shortBlurb:
-      'World-class semiconductor engineers and tight supplier proximity speed up R&D and yield ramps, while earthquakes, typhoons, and regional tensions demand resilient buffers.',
+      'Seasoned engineers and nearby suppliers speed up research and chip yield, while earthquakes, typhoons, and trade tensions require steady reserves.',
     fabipediaId: 'region_pacific_island',
     palette: {
       ground: '#d9ecea',
@@ -50,7 +51,7 @@ export const REGIONS: Record<RegionId, RegionDefinition> = {
       badgeText: '#115e59',
     },
     startingCashM: 195,
-    startingGrantText: '$195M Seed Capital + High-Skill Talent Pool',
+    startingGrantText: '$195M Seed Capital + Veteran Talent Pool',
     startingRd: 28,
     startingTension: 24,
     startingMarketShare: 11,
@@ -67,21 +68,21 @@ export const REGIONS: Record<RegionId, RegionDefinition> = {
       marketAccessBonus: 1.08,
     },
     strengths: [
-      '+18% R&D speed from dense supplier network',
-      '-10% baseline defect rate & high starting talent',
-      'Strong starting market share (11%)',
+      '+16% R&D speed & -9% baseline defect density',
+      'High starting talent (64) & 11% market share',
+      '+8% global buyer access & -4% build cost',
     ],
     hazards: [
-      'Higher quake & typhoon event risk',
-      'Elevated geopolitical tension drift (+1.25/qtr)',
+      'Faster geopolitical tension drift (+1.3/qtr)',
+      '-4% grid power, -5% cooling & quake/typhoon risk',
     ],
   },
   'desert-subsidy': {
     id: 'desert-subsidy',
     name: 'Desert Subsidy Belt',
-    tagline: 'Massive cash grants & endless solar megawatts',
+    tagline: 'Big upfront grants & abundant solar megawatts',
     shortBlurb:
-      'Generous industrial grants and abundant desert sun let you scale rapidly, but arid aquifers and scorching heatwaves put intense pressure on Ultra-Pure Water and cooling.',
+      'Public construction grants and desert solar power let you expand fast, but scarce groundwater and summer heat demand extra water plants and chillers.',
     fabipediaId: 'region_desert_subsidy',
     palette: {
       ground: '#f3e5d0',
@@ -91,7 +92,7 @@ export const REGIONS: Record<RegionId, RegionDefinition> = {
       badgeText: '#92400e',
     },
     startingCashM: 265,
-    startingGrantText: '$265M Sovereign Fab Grant + Solar Grid',
+    startingGrantText: '$265M Public Fab Grant + Solar Grid',
     startingRd: 16,
     startingTension: 14,
     startingMarketShare: 7,
@@ -108,21 +109,21 @@ export const REGIONS: Record<RegionId, RegionDefinition> = {
       marketAccessBonus: 1.05,
     },
     strengths: [
-      'Huge $265M starting capital & -12% build costs',
-      '+25% power output from solar-backed grid',
-      'Lower starting geopolitical tension (14)',
+      '$265M starting cash, -12% build cost & -4% upkeep',
+      '+25% solar-backed power output (MW)',
+      'Calm starting tension (14) & +0.75/qtr drift',
     ],
     hazards: [
-      '-22% UPW water yield & frequent drought risk',
-      '-20% cooling efficiency in desert heat',
+      '-19% UPW water output (ML/day) & drought risk',
+      '-18% cooling efficiency & +3% dust defects',
     ],
   },
   'northern-hydro': {
     id: 'northern-hydro',
     name: 'Northern Hydro Grid',
-    tagline: 'Glacial cooling, pure meltwater & green power',
+    tagline: 'Cold-air cooling, glacial water & clean hydro power',
     shortBlurb:
-      'Crisp arctic air, abundant hydroelectricity, and ultra-clean glacial water make high-yield physics a dream—if you invest early in talent academies and export logistics.',
+      'Arctic air, clean meltwater, and steady hydro dams give every utility extra headroom—invest early in engineer academies and R&D labs to catch up.',
     fabipediaId: 'region_northern_hydro',
     palette: {
       ground: '#dce8f5',
@@ -131,39 +132,40 @@ export const REGIONS: Record<RegionId, RegionDefinition> = {
       badgeBg: '#dbeafe',
       badgeText: '#1e40af',
     },
-    startingCashM: 212,
-    startingGrantText: '$212M Green Industry Fund + Hydro Grid',
-    startingRd: 19,
-    startingTension: 15,
-    startingMarketShare: 7,
-    startingTalent: 44,
+    startingCashM: 224,
+    startingGrantText: '$224M Green Industry Fund + Hydro Grid',
+    startingRd: 20,
+    startingTension: 14,
+    startingMarketShare: 8,
+    startingTalent: 48,
     modifiers: {
       powerMultiplier: 1.16,
       upwMultiplier: 1.18,
       coolingMultiplier: 1.2,
-      buildCostMultiplier: 1.08,
+      buildCostMultiplier: 1.05,
       upkeepMultiplier: 0.97,
-      rdMultiplier: 0.92,
-      tensionGrowthPerQuarter: 0.9,
-      defectDensityMultiplier: 0.99,
-      marketAccessBonus: 0.93,
+      rdMultiplier: 0.94,
+      tensionGrowthPerQuarter: 0.85,
+      defectDensityMultiplier: 0.98,
+      marketAccessBonus: 0.96,
     },
     strengths: [
-      '+20% cooling efficiency & +18% UPW output',
-      '+16% reliable hydro power & low drought risk',
-      'Clean ambient water cuts early utility stress',
+      '+20% cooling capacity & +18% UPW output (ML/day)',
+      '+16% hydro power (MW) & -3% facility upkeep',
+      'Clean glacial water (-2% defects) & low drought risk',
     ],
     hazards: [
-      'Lower starting talent (42) & remote freight (-12% market access)',
-      '+10% construction cost & slower early R&D (-10%)',
+      'Smaller starting talent (48) & -4% buyer access',
+      '+5% construction cost & -6% R&D speed',
     ],
   },
   'atlantic-corridor': {
     id: 'atlantic-corridor',
     name: 'Atlantic Treaty Corridor',
-    tagline: 'Diplomatic stability & deep treaty markets',
+    tagline: 'Calm trade diplomacy & balanced utilities',
     shortBlurb:
-      'Protected by multi-nation trade accords and deep capital markets, the Atlantic Corridor keeps tension calm and buyers loyal, offsetting steeper labor and facility upkeep.',
+      'Backed by multi-nation trade accords and university partners, the Atlantic Corridor keeps diplomacy calm and buyers loyal while charging higher operating costs.',
+    recommendedFirstRun: true,
     fabipediaId: 'region_atlantic_corridor',
     palette: {
       ground: '#e2e5f1',
@@ -190,13 +192,13 @@ export const REGIONS: Record<RegionId, RegionDefinition> = {
       marketAccessBonus: 1.15,
     },
     strengths: [
-      'Lowest tension growth (+0.45/qtr) & strong treaty shield',
-      '+15% global market access & balanced utilities',
-      '+8% R&D output from university partnerships',
+      'Calmest tension (8 start, +0.45/qtr drift)',
+      '+15% global buyer access & +8% R&D speed',
+      '+5% UPW & cooling with +2% grid power',
     ],
     hazards: [
-      '+12% facility upkeep & +8% construction cost',
-      'Requires disciplined cashflow during node jumps',
+      '+12% quarterly upkeep & +8% construction cost',
+      'Demands steady profit margins during node shrinks',
     ],
   },
   'alpine-quantum': {

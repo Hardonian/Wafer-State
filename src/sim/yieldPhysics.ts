@@ -227,19 +227,24 @@ export function computeYieldBreakdown(inputs: YieldInputs): YieldBreakdown {
       ? 1 + Math.pow(1 - thermalRatio, 1.35) * 3.1
       : Math.max(0.84, 1 - Math.min(0.45, thermalRatio - 1) * 0.32);
 
-  // 3. Ultra-Pure Water adequacy (rinse contamination)
-  const upwRatio = Math.max(0.1, inputs.upwAdequacyRatio);
+  // 3. Ultra-Pure Water adequacy (rinse contamination scales with advanced node geometry)
+  const upwRatio = Math.max(0.1, Number.isFinite(inputs.upwAdequacyRatio) ? inputs.upwAdequacyRatio : 0.1);
+  const nodeRinseSensitivity = 1 + spec.order * 0.035;
   const upwMult =
     upwRatio < 1.0
-      ? 1 + Math.pow(1 - upwRatio, 1.3) * 3.4
-      : Math.max(0.88, 1 - Math.min(0.35, upwRatio - 1) * 0.28);
+      ? 1 + Math.pow(1 - upwRatio, 1.3) * 3.3 * nodeRinseSensitivity
+      : Math.max(0.87, 1 - Math.min(0.35, upwRatio - 1) * 0.28);
 
-  // 4. Power stability factor (voltage sags ruin wafers in-flight)
-  const powerRatio = Math.max(0.1, inputs.powerAdequacyRatio);
+  // 4. Power stability & peak-load brownout droop (transient micro-sags above 95% grid load)
+  const powerRatio = Math.max(0.1, Number.isFinite(inputs.powerAdequacyRatio) ? inputs.powerAdequacyRatio : 0.1);
   const powerMult =
     powerRatio < 1.0
-      ? 1 + Math.pow(1 - powerRatio, 1.25) * 2.8
-      : 1.0;
+      ? 1.015 + Math.pow(1 - powerRatio, 1.25) * 2.85
+      : powerRatio < 1.05
+        ? 1 + Math.pow(1.05 - powerRatio, 1.2) * 0.48
+        : powerRatio >= 1.18
+          ? 0.985
+          : 1.0;
 
   // 5. Metrology / Defect inspection coverage (strictly monotonic decrease in D)
   const met = Math.max(0, Math.min(2.0, inputs.metrologyCoverage));
@@ -328,14 +333,17 @@ export function computeYieldBreakdown(inputs: YieldInputs): YieldBreakdown {
     },
   ];
 
-  if (powerRatio < 1.0) {
+  if (powerRatio < 1.05) {
     factors.unshift({
       id: 'power',
       label: 'Grid Voltage Stability',
       nickname: 'Clean Power',
-      status: powerRatio >= 0.85 ? 'warn' : 'critical',
+      status: powerRatio >= 0.92 ? 'warn' : 'critical',
       multiplier: Number(powerMult.toFixed(2)),
-      summary: `Power deficit (${Math.round(powerRatio * 100)}%) — add Power Heart`,
+      summary:
+        powerRatio < 1.0
+          ? `Brownout droop (${Math.round(powerRatio * 100)}% MW) — add Power Heart`
+          : `Peak-load micro-sag risk (${Math.round(powerRatio * 100)}% MW) — add BESS headroom`,
     });
   }
 

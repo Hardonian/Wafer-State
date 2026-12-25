@@ -9,6 +9,8 @@ export interface AchievementDefinition {
   category: 'yield' | 'tech' | 'diplomacy' | 'mastery';
 }
 
+export const TOTAL_FABIPEDIA_ENTRIES = 92;
+
 export const ACHIEVEMENTS: AchievementDefinition[] = [
   {
     id: 'first_clean_batch',
@@ -41,7 +43,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
   {
     id: 'scholar_fabipedia',
     title: 'Fabipedia Scholar',
-    description: 'Discover all 28 entries in the Fabipedia encyclopedia.',
+    description: `Discover all ${TOTAL_FABIPEDIA_ENTRIES} entries in the Fabipedia encyclopedia.`,
     icon: 'book',
     category: 'mastery',
   },
@@ -113,8 +115,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
 export const ACHIEVEMENT_BY_ID: Record<string, AchievementDefinition> = Object.fromEntries(
   ACHIEVEMENTS.map((a) => [a.id, a]),
 );
-
-export const TOTAL_FABIPEDIA_ENTRIES = 92;
 
 export function evaluateAchievements(
   state: GameState,

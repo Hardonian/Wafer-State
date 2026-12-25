@@ -1,4 +1,5 @@
-import { evaluateSideContracts } from './contracts';
+import { applyContractEvalResult, evaluateSideContracts } from './contracts';
+import { getMutatorModifiers } from './mutators';
 import { nextRngStep } from './prng';
 import type { GameState, RegionId } from './types';
 
@@ -192,14 +193,15 @@ export function evaluateSupplyChainModifiers(materials: readonly MaterialChannel
       carryingAndSpotDeltaM += 0.35; // small dual-qualification maintenance
     }
 
-    // Purity impact
-    if (sup.purityGrade < 0.97 && !m.verticalIntegrated) {
-      purityDefectMult *= 1.02;
+    // Continuous upstream purity -> defect density coupling across all 8 critical materials
+    if (!m.verticalIntegrated) {
+      purityDefectMult *= 1 + (0.98 - sup.purityGrade) * 0.65;
     }
 
-    // Active disruption with empty stockpile creates a bottleneck!
+    // Active disruption with empty stockpile creates a bottleneck AND triggers spot-shortage price spike!
     if (m.disruptedQuarters > 0 && m.stockpileQuarters <= 0 && !m.verticalIntegrated) {
       purityDefectMult *= 1.16;
+      carryingAndSpotDeltaM += sup.spotCostM * (m.offtakeContractQuarters > 0 ? 0.22 : 0.58);
       bottlenecks.push(m.nickname);
       if (m.id === 'hbm_stacks') hbmAvailable = false;
     }
@@ -253,26 +255,8 @@ export function stepSupplyChainQuarter(
 
 function applyInstantContractCheck(draft: GameState): GameState {
   const ev = evaluateSideContracts(draft);
-  if (ev.completedNow.length === 0) {
-    return { ...draft, sideContracts: ev.nextContracts };
-  }
-  const nextSeq = (draft.rewardCueSeq ?? 0) + 1;
-  return {
-    ...draft,
-    cashM: Number((draft.cashM + ev.cashDeltaM).toFixed(1)),
-    rdPoints: Number((draft.rdPoints + ev.rdDelta).toFixed(1)),
-    tension: Number(Math.max(0, Math.min(100, draft.tension + ev.tensionDelta)).toFixed(1)),
-    marketShare: Number(Math.max(1, Math.min(95, draft.marketShare + ev.marketShareDelta)).toFixed(1)),
-    sideContracts: ev.nextContracts,
-    contractsCompleted: (draft.contractsCompleted ?? 0) + ev.completedNow.length,
-    rewardCueSeq: nextSeq,
-    lastRewardCue: {
-      kind: 'contract_complete',
-      quarter: draft.quarter,
-      seq: nextSeq,
-      label: ev.completedNow[0]!.title,
-    },
-  };
+  const mutMod = getMutatorModifiers(draft.activeMutators);
+  return applyContractEvalResult(draft, ev, mutMod.tensionFloor);
 }
 
 export function manageSupplyMaterial(
@@ -280,6 +264,9 @@ export function manageSupplyMaterial(
   materialId: MaterialId,
   action: 'switch_supplier' | 'dual_source' | 'stockpile' | 'offtake' | 'vertical_integrate',
 ): { state: GameState; ok: boolean; message: string } {
+  if (state.status !== 'playing') {
+    return { state, ok: false, message: 'Campaign has ended.' };
+  }
   const mat = state.supplyChain.find((m) => m.id === materialId);
   if (!mat) return { state, ok: false, message: 'Material channel not found.' };
 
@@ -288,6 +275,14 @@ export function manageSupplyMaterial(
   fabSet.add('m4_supply_chain');
 
   if (action === 'switch_supplier') {
+    const used = state.supplierSwitchesThisQuarter ?? 0;
+    if (used >= 4) {
+      return {
+        state,
+        ok: false,
+        message: 'Procurement capacity reached (max 4 vendor switches per quarter).',
+      };
+    }
     const idx = mat.suppliers.findIndex((s) => s.id === mat.activeSupplierId);
     const nextSup = mat.suppliers[(idx + 1) % mat.suppliers.length]!;
     return {
@@ -295,6 +290,7 @@ export function manageSupplyMaterial(
       message: `Switched ${mat.name} supplier to ${nextSup.name} (Purity ${Math.round(nextSup.purityGrade * 100)}%).`,
       state: {
         ...state,
+        supplierSwitchesThisQuarter: used + 1,
         supplyChain: state.supplyChain.map((m) =>
           m.id === materialId ? { ...m, activeSupplierId: nextSup.id } : m,
         ),
@@ -340,6 +336,9 @@ export function manageSupplyMaterial(
   }
 
   if (action === 'offtake') {
+    if (mat.offtakeContractQuarters >= 6) {
+      return { state, ok: false, message: 'Long-term offtake contract is already locked in.' };
+    }
     const costM = 20;
     if (state.cashM < costM) return { state, ok: false, message: `Need $${costM}M for 8-quarter offtake deposit.` };
     return {

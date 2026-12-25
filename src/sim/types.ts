@@ -68,6 +68,7 @@ export interface BuildingInstance {
   builtQuarter: number;
   health: TileHealth;
   adjacencyBonus: number;
+  investedCostM?: number;
 }
 
 export interface GridTile {
@@ -343,6 +344,8 @@ export interface GameState {
   // Milestone 10 Red-Team Exploit Guards (per-quarter / cooldown tracking)
   opsThisQuarter?: number;
   backroomCooldowns?: Record<string, number>;
+  supplierSwitchesThisQuarter?: number;
+  leaderboardDisqualified?: boolean;
 
   // Milestone 9 Gamification Overhaul: Streaks, Quarter Tally, Contracts, Mutators & Nemesis
   streaks?: StreakState;

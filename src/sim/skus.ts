@@ -1,4 +1,4 @@
-import { evaluateSideContracts } from './contracts';
+import { applyContractEvalResult, evaluateSideContracts } from './contracts';
 import {
   createInitialStreakState,
   recordSkuTapeOutStreak,
@@ -18,6 +18,16 @@ import type { GameState } from './types';
 import { NODE_ORDER, murphyPoissonYield } from './yieldPhysics';
 
 export type AllocationTarget = 'cloud' | 'consumer' | 'defense' | 'space' | 'export';
+
+const VALID_ALLOCATIONS = new Set<AllocationTarget>([
+  'cloud',
+  'consumer',
+  'defense',
+  'space',
+  'export',
+]);
+const VALID_LAYOUTS = new Set<PackagingLayout>(['monolithic', 'interposer_2_5d', 'chiplet_3d']);
+const VALID_MEMORY_TIERS = new Set<MemoryTier>(['gddr_class', 'hbm3e_class', 'hbm4_class']);
 
 export interface DieBinSplit {
   flagshipPct: number; // 100% cores intact
@@ -73,13 +83,24 @@ export function evaluateSkuBottleneckAndPress(params: {
   hasCompilerScientist: boolean;
   unlockedTechCount: number;
 }): PressReviewCard {
-  const spec = COMPUTE_CLASSES[params.computeClass];
-  const nodeOrd = NODE_ORDER.indexOf(params.nodeTier);
-  const boost = params.clockBoostPct ?? 0;
+  const spec = COMPUTE_CLASSES[params.computeClass] ?? COMPUTE_CLASSES.desktop_server_cpu;
+  const nodeOrd = Math.max(0, NODE_ORDER.indexOf(params.nodeTier));
+  const safeTdp = Number.isFinite(params.tdpWatts)
+    ? Math.max(5, Math.min(1200, params.tdpWatts))
+    : spec.defaultTdpWatts;
+  const boost = Number.isFinite(params.clockBoostPct)
+    ? Math.max(-15, Math.min(30, params.clockBoostPct ?? 0))
+    : 0;
+  const safeMsrp = Number.isFinite(params.msrpMultiplier)
+    ? Math.max(0.8, Math.min(1.35, params.msrpMultiplier))
+    : 1.0;
+  const safeFlagship = Number.isFinite(params.flagshipPct)
+    ? Math.max(0, Math.min(99, params.flagshipPct))
+    : 50;
 
   // Higher clocks & older nodes push real wattage up; Cryo-Cooling + Thermal Engineer raise safe envelope
   const nodePowerPenalty = Math.max(0.75, 1.24 - nodeOrd * 0.08);
-  const effectiveTdpW = Math.round(params.tdpWatts * (1 + boost * 0.015) * nodePowerPenalty);
+  const effectiveTdpW = Math.round(safeTdp * (1 + boost * 0.015) * nodePowerPenalty);
   const coolingEnvelopeW = Math.round(
     spec.segmentCoolingEnvelopeW *
       (params.hasCryoCoolingTech ? 1.2 : 1.0) *
@@ -90,11 +111,14 @@ export function evaluateSkuBottleneckAndPress(params: {
   const thermalThrottlePct = Math.min(40, Math.round(excessRatio * 95));
 
   // Driver & Software Ecosystem readiness (35..100%)
+  const safeTechCount = Number.isFinite(params.unlockedTechCount)
+    ? Math.max(0, params.unlockedTechCount)
+    : 0;
   const driverReadinessPct = Math.min(
     100,
     Math.round(
       52 +
-        params.unlockedTechCount * 3.8 +
+        safeTechCount * 3.8 +
         (params.hasCompilerScientist ? 24 : 0) +
         (params.computeClass === 'desktop_server_cpu' || params.computeClass === 'mobile_soc' ? 10 : 0),
     ),
@@ -119,7 +143,7 @@ export function evaluateSkuBottleneckAndPress(params: {
   const valueScore = Number(
     Math.max(
       2.5,
-      Math.min(10, 8.8 - (params.msrpMultiplier - 1.0) * 8.5 + (params.flagshipPct >= 55 ? 0.8 : -0.4)),
+      Math.min(10, 8.8 - (safeMsrp - 1.0) * 8.5 + (safeFlagship >= 55 ? 0.8 : -0.4)),
     ).toFixed(1),
   );
 
@@ -172,19 +196,28 @@ export function computeDieBinning(
   dieAreaMm2: number,
   layout: PackagingLayout,
 ): DieBinSplit {
-  const areaCm2 = getEffectiveDieAreaCm2(dieAreaMm2, layout);
-  const fullYield = murphyPoissonYield(effectiveDefectDensity, areaCm2);
-  // Smaller functional core area survives defects for lower bins
-  const proYield = murphyPoissonYield(effectiveDefectDensity, areaCm2 * 0.72);
-  const mainYield = murphyPoissonYield(effectiveDefectDensity, areaCm2 * 0.48);
-  const budgetYield = murphyPoissonYield(effectiveDefectDensity, areaCm2 * 0.28);
+  const safeD = Number.isFinite(effectiveDefectDensity)
+    ? Math.max(0, effectiveDefectDensity)
+    : 2.5;
+  const safeLayout: PackagingLayout = VALID_LAYOUTS.has(layout) ? layout : 'monolithic';
+  const areaCm2 = getEffectiveDieAreaCm2(dieAreaMm2, safeLayout);
+  const fullYield = murphyPoissonYield(safeD, areaCm2);
+  // Smaller functional core area survives defects for lower bins (monotonic: full <= pro <= main <= budget)
+  const proYield = Math.max(fullYield, murphyPoissonYield(safeD, areaCm2 * 0.72));
+  const mainYield = Math.max(proYield, murphyPoissonYield(safeD, areaCm2 * 0.48));
+  const budgetYield = Math.max(mainYield, murphyPoissonYield(safeD, areaCm2 * 0.28));
 
-  const flagship = Math.round(fullYield * 100);
-  const pro = Math.max(0, Math.round((proYield - fullYield) * 100));
-  const mainstream = Math.max(0, Math.round((mainYield - proYield) * 100));
-  const budget = Math.max(0, Math.round((budgetYield - mainYield) * 100));
-  const harvested = Math.min(99, flagship + pro + mainstream + budget);
-  const scrap = Math.max(1, 100 - harvested);
+  // Cumulative integer rounding guarantees exact conservation (sum === 100, harvested <= gross budgetYield)
+  const cFlag = Math.min(99, Math.max(0, Math.round(fullYield * 100)));
+  const cPro = Math.min(99, Math.max(cFlag, Math.round(proYield * 100)));
+  const cMain = Math.min(99, Math.max(cPro, Math.round(mainYield * 100)));
+  const cBudg = Math.min(99, Math.max(cMain, Math.round(budgetYield * 100)));
+
+  const flagship = cFlag;
+  const pro = cPro - cFlag;
+  const mainstream = cMain - cPro;
+  const budget = cBudg - cMain;
+  const scrap = 100 - cBudg;
 
   return {
     flagshipPct: flagship,
@@ -205,9 +238,24 @@ export function createStarterSkus(effectiveDefectDensity: number): ProductSku[] 
     layout: 'monolithic',
     memoryTier: 'gddr_class',
     tdpWatts: 125,
+    clockBoostPct: 0,
     launchedQuarter: 1,
   };
   const binSplit = computeDieBinning(effectiveDefectDensity, arch.dieAreaMm2, arch.layout);
+  const pressReview = evaluateSkuBottleneckAndPress({
+    computeClass: arch.computeClass,
+    nodeTier: arch.nodeTier,
+    tdpWatts: arch.tdpWatts,
+    clockBoostPct: 0,
+    layout: arch.layout,
+    memoryTier: arch.memoryTier,
+    msrpMultiplier: 1.0,
+    flagshipPct: binSplit.flagshipPct,
+    hasCryoCoolingTech: false,
+    hasThermalScientist: false,
+    hasCompilerScientist: false,
+    unlockedTechCount: 0,
+  });
   return [
     {
       id: 'sku_starter_1',
@@ -219,10 +267,23 @@ export function createStarterSkus(effectiveDefectDensity: number): ProductSku[] 
       benchmarkCrown: false,
       marketPhase: 'peak_demand',
       binSplit,
+      pressReview,
       quarterlyRevenueM: 8.5,
       active: true,
     },
   ];
+}
+
+export interface SkuPortfolioContext {
+  hasCryoCoolingTech?: boolean;
+  hasThermalScientist?: boolean;
+  hasCompilerScientist?: boolean;
+  unlockedTechCount?: number;
+  tension?: number;
+  auditHeat?: number;
+  defenseTier?: number;
+  hasSpaceTech?: boolean;
+  nodeQuartersOnCurrent?: number;
 }
 
 export function evaluateSkuPortfolio(
@@ -232,20 +293,29 @@ export function evaluateSkuPortfolio(
   quarter: number,
   gpuRevenueMult: number,
   hbmAvailable: boolean,
+  ctx?: SkuPortfolioContext,
 ): { updatedSkus: ProductSku[]; bonusRevenueM: number; benchmarkShareBonus: number } {
   const activeSkus = skus.filter((s) => s.active);
   if (activeSkus.length === 0) {
     return { updatedSkus: [...skus], bonusRevenueM: 0, benchmarkShareBonus: 0 };
   }
 
-  // Cannibalization penalty if launching 4+ overlapping SKUs at once
-  const cannibalizationFactor = activeSkus.length > 3 ? Math.max(0.76, 1 - (activeSkus.length - 3) * 0.08) : 1.0;
+  const safeShipped = Number.isFinite(shippedUnits) ? Math.max(0, shippedUnits) : 0;
+
+  // Count per-class active SKUs to penalize same-segment cannibalization alongside portfolio breadth
+  const classCounts: Partial<Record<ComputeClassId, number>> = {};
+  for (const s of activeSkus) {
+    const cc = s.architecture.computeClass;
+    classCounts[cc] = (classCounts[cc] ?? 0) + 1;
+  }
+  const portfolioCannibalization =
+    activeSkus.length > 3 ? Math.max(0.76, 1 - (activeSkus.length - 3) * 0.08) : 1.0;
 
   let bonusRevenueM = 0;
   let benchmarkShareBonus = 0;
 
   const updatedSkus = skus.map((sku) => {
-    if (!sku.active) return sku;
+    if (!sku.active) return { ...sku, quarterlyRevenueM: 0 };
     const spec = COMPUTE_CLASSES[sku.architecture.computeClass];
     const mem = getMemoryCostAndPerfBonus(sku.architecture.memoryTier);
     const binSplit = computeDieBinning(
@@ -253,6 +323,28 @@ export function evaluateSkuPortfolio(
       sku.architecture.dieAreaMm2,
       sku.architecture.layout,
     );
+
+    const safeMsrp = Number.isFinite(sku.msrpMultiplier)
+      ? Math.max(0.8, Math.min(1.35, sku.msrpMultiplier))
+      : 1.0;
+
+    // Live single-source-of-truth refresh of Bottleneck Inspector & Press Review when context is supplied
+    const livePress = ctx
+      ? evaluateSkuBottleneckAndPress({
+          computeClass: sku.architecture.computeClass,
+          nodeTier: sku.architecture.nodeTier,
+          tdpWatts: sku.architecture.tdpWatts,
+          clockBoostPct: sku.architecture.clockBoostPct ?? 0,
+          layout: sku.architecture.layout,
+          memoryTier: sku.architecture.memoryTier,
+          msrpMultiplier: safeMsrp,
+          flagshipPct: binSplit.flagshipPct,
+          hasCryoCoolingTech: Boolean(ctx.hasCryoCoolingTech),
+          hasThermalScientist: Boolean(ctx.hasThermalScientist),
+          hasCompilerScientist: Boolean(ctx.hasCompilerScientist),
+          unlockedTechCount: ctx.unlockedTechCount ?? 0,
+        })
+      : sku.pressReview;
 
     // Weighted blended value across harvested bins (Flagship 1.0, Pro 0.72, Mainstream 0.46, Budget 0.25)
     const blendedBinValue =
@@ -282,20 +374,44 @@ export function evaluateSkuPortfolio(
             : 0.58;
 
     const nodeRank = NODE_ORDER.indexOf(sku.architecture.nodeTier);
-    const benchmarkCrown = nodeRank >= 3 && binSplit.flagshipPct >= 42 && age <= 6;
-    if (benchmarkCrown) benchmarkShareBonus += 0.35;
+    const benchmarkCrown =
+      nodeRank >= 3 &&
+      binSplit.flagshipPct >= 42 &&
+      age <= 6 &&
+      (livePress ? livePress.thermalThrottlePct < 14 : true);
+    if (benchmarkCrown && safeShipped > 0.01) benchmarkShareBonus += 0.35;
 
     // Pricing elasticity: overpricing > 1.15 cuts volume unless holding benchmark crown
     const priceDemandMult =
-      sku.msrpMultiplier > 1.15 && !benchmarkCrown
-        ? sku.msrpMultiplier * 0.84
-        : sku.msrpMultiplier;
+      safeMsrp > 1.15 && !benchmarkCrown ? safeMsrp * 0.84 : safeMsrp;
 
     // HBM supply bottleneck penalty if designing HBM GPU while HBM stacks are critically low
     const hbmFactor = mem.hbmRequired && !hbmAvailable ? 0.65 : 1.0;
 
     // Small RMA recall drag if warranty buffer is underfunded (<4%)
-    const rmaFactor = sku.rmaBufferPct < 4 ? 0.91 : 1.0 - sku.rmaBufferPct * 0.006;
+    const safeRma = Number.isFinite(sku.rmaBufferPct)
+      ? Math.max(0, Math.min(25, sku.rmaBufferPct))
+      : 5;
+    const rmaFactor = safeRma < 4 ? 0.91 : 1.0 - safeRma * 0.006;
+
+    // Same-segment SKU cannibalization penalty if stacking duplicate active chips in same computeClass
+    const sameClassOverlap = Math.max(0, (classCounts[sku.architecture.computeClass] ?? 1) - 1);
+    const classCannibalization = Math.max(0.72, 1 - sameClassOverlap * 0.11);
+    const cannibalizationFactor = portfolioCannibalization * classCannibalization;
+
+    // Allocation channel coupling (Export faces tariff/audit risk; Defense/Space enforce prerequisites)
+    const tension = ctx?.tension ?? 20;
+    const auditHeat = ctx?.auditHeat ?? 0;
+    let allocFactor = 1.0;
+    if (sku.allocation === 'export') {
+      const exportTariff = tension >= 50 ? Math.max(0.62, 1 - (tension - 45) * 0.0075) : 1.06;
+      const auditHold = auditHeat >= 55 ? 0.9 : 1.0;
+      allocFactor = exportTariff * auditHold;
+    } else if (sku.allocation === 'defense') {
+      allocFactor = (ctx?.defenseTier ?? 1) >= 1 ? 1.06 : 0.92;
+    } else if (sku.allocation === 'space') {
+      allocFactor = (ctx?.hasSpaceTech ?? true) ? 1.1 : 0.88;
+    }
 
     const isAi =
       sku.architecture.computeClass === 'datacenter_gpu' ||
@@ -304,41 +420,48 @@ export function evaluateSkuPortfolio(
       sku.architecture.computeClass === 'cryo_quantum_core' ||
       sku.architecture.computeClass === 'lunar_vacuum_tile';
 
-    // Thermal throttling & driver readiness directly shape real-world revenue!
-    const throttlePenalty = sku.pressReview
-      ? Math.max(0.65, 1 - sku.pressReview.thermalThrottlePct * 0.008)
+    // Thermal throttling & driver readiness from Bottleneck Inspector directly shape real-world revenue!
+    const throttlePenalty = livePress
+      ? Math.max(0.65, 1 - livePress.thermalThrottlePct * 0.008)
       : 1.0;
-    const driverFactor = sku.pressReview
-      ? Math.max(0.75, 0.65 + (sku.pressReview.driverReadinessPct / 100) * 0.4)
+    const driverFactor = livePress
+      ? Math.max(0.75, 0.65 + (livePress.driverReadinessPct / 100) * 0.4)
       : 1.0;
 
-    const revM = Number(
-      (
-        (shippedUnits / Math.max(1, activeSkus.length)) *
-        spec.marginMultiplier *
-        blendedBinValue *
-        phaseMult *
-        priceDemandMult *
-        hbmFactor *
-        rmaFactor *
-        throttlePenalty *
-        driverFactor *
-        cannibalizationFactor *
-        (isAi ? gpuRevenueMult : 1.0) *
-        (benchmarkCrown ? 1.18 : 1.0) *
-        (1 + nodeRank * 0.22) *
-        0.55
-      ).toFixed(1),
-    );
+    // Zero-stock ghost-selling guard: 0 shipped wafers -> strictly $0M SKU sales
+    const revM =
+      safeShipped <= 0.01
+        ? 0
+        : Number(
+            (
+              (safeShipped / Math.max(1, activeSkus.length)) *
+              spec.marginMultiplier *
+              blendedBinValue *
+              phaseMult *
+              priceDemandMult *
+              hbmFactor *
+              rmaFactor *
+              throttlePenalty *
+              driverFactor *
+              cannibalizationFactor *
+              allocFactor *
+              (isAi ? gpuRevenueMult : 1.0) *
+              (benchmarkCrown ? 1.18 : 1.0) *
+              (1 + nodeRank * 0.22) *
+              0.55
+            ).toFixed(1),
+          );
 
     bonusRevenueM += revM;
 
     return {
       ...sku,
+      msrpMultiplier: safeMsrp,
       launchHype: Math.max(10, Math.min(100, Math.round(92 - age * 7 + mem.hypeBonus * 0.5))),
       benchmarkCrown,
       marketPhase,
       binSplit,
+      pressReview: livePress,
       quarterlyRevenueM: revM,
     };
   });
@@ -373,7 +496,46 @@ export function launchNewSku(
       message: 'Active silicon lineup full (max 6 active SKUs). Retire an older SKU first!',
     };
   }
+  if (!Object.prototype.hasOwnProperty.call(COMPUTE_CLASSES, opts.computeClass)) {
+    return { state, ok: false, message: 'Invalid silicon compute class.' };
+  }
   const spec = COMPUTE_CLASSES[opts.computeClass];
+
+  // Strictly reject NaN, ±Infinity, zero, or negative hardware physics parameters
+  if (
+    opts.dieAreaMm2 !== undefined &&
+    (!Number.isFinite(opts.dieAreaMm2) || opts.dieAreaMm2 < 30 || opts.dieAreaMm2 > 1200)
+  ) {
+    return { state, ok: false, message: 'Die area must be a finite value between 30mm² and 1200mm².' };
+  }
+  if (
+    opts.tdpWatts !== undefined &&
+    (!Number.isFinite(opts.tdpWatts) || opts.tdpWatts <= 0 || opts.tdpWatts > 1500)
+  ) {
+    return { state, ok: false, message: 'TDP wattage must be a positive finite value (1W–1500W).' };
+  }
+  if (
+    opts.clockBoostPct !== undefined &&
+    (!Number.isFinite(opts.clockBoostPct) || opts.clockBoostPct < -40 || opts.clockBoostPct > 60)
+  ) {
+    return { state, ok: false, message: 'Clock boost percentage is out of physical bounds.' };
+  }
+  if (
+    opts.msrpMultiplier !== undefined &&
+    (!Number.isFinite(opts.msrpMultiplier) || opts.msrpMultiplier < 0.5 || opts.msrpMultiplier > 2.0)
+  ) {
+    return { state, ok: false, message: 'MSRP multiplier is out of market bounds.' };
+  }
+  if (opts.layout !== undefined && !VALID_LAYOUTS.has(opts.layout)) {
+    return { state, ok: false, message: 'Invalid packaging layout.' };
+  }
+  if (opts.memoryTier !== undefined && !VALID_MEMORY_TIERS.has(opts.memoryTier)) {
+    return { state, ok: false, message: 'Invalid memory tier.' };
+  }
+  if (opts.allocation !== undefined && !VALID_ALLOCATIONS.has(opts.allocation)) {
+    return { state, ok: false, message: 'Invalid market allocation target.' };
+  }
+
   if (spec.requiresDefenseTier && state.defenseTier < spec.requiresDefenseTier) {
     return {
       state,
@@ -381,7 +543,14 @@ export function launchNewSku(
       message: `Requires Trusted Foundry Tier ${spec.requiresDefenseTier} clearance.`,
     };
   }
-  if (spec.requiresSpaceTech && !state.unlockedTechs.includes('space_leo_sat')) {
+  if (opts.allocation === 'defense' && state.defenseTier < 1) {
+    return {
+      state,
+      ok: false,
+      message: 'Defense allocation requires Trusted Foundry Tier 1+ clearance.',
+    };
+  }
+  if ((spec.requiresSpaceTech || opts.allocation === 'space') && !state.unlockedTechs.includes('space_leo_sat')) {
     return { state, ok: false, message: 'Research LEO Satellite Silicon first.' };
   }
   if (spec.requiresTechId && !state.unlockedTechs.includes(spec.requiresTechId)) {
@@ -398,9 +567,11 @@ export function launchNewSku(
 
   const num = state.skus.length + 1;
   const codename =
-    opts.codename?.trim() || `${spec.defaultCodenamePrefix} ${state.activeNode.replace('.', '')}0${num}`;
-  const dieAreaMm2 = opts.dieAreaMm2 ?? spec.baseDieAreaMm2;
-  const tdpWatts = opts.tdpWatts ?? spec.defaultTdpWatts;
+    (opts.codename?.trim() || `${spec.defaultCodenamePrefix} ${state.activeNode.replace('.', '')}0${num}`).slice(0, 28);
+  const dieAreaMm2 = Math.max(40, Math.min(1000, opts.dieAreaMm2 ?? spec.baseDieAreaMm2));
+  const tdpWatts = Math.max(5, Math.min(1200, opts.tdpWatts ?? spec.defaultTdpWatts));
+  const clockBoostPct = Math.max(-15, Math.min(30, opts.clockBoostPct ?? 0));
+  const msrpMultiplier = Number(Math.max(0.8, Math.min(1.35, opts.msrpMultiplier ?? 1.0)).toFixed(2));
   const layout = opts.layout ?? spec.defaultLayout;
   const memoryTier = opts.memoryTier ?? spec.defaultMemory;
   const binSplit = computeDieBinning(
@@ -413,10 +584,10 @@ export function launchNewSku(
     computeClass: opts.computeClass,
     nodeTier: state.activeNode,
     tdpWatts,
-    clockBoostPct: opts.clockBoostPct ?? 0,
+    clockBoostPct,
     layout,
     memoryTier,
-    msrpMultiplier: opts.msrpMultiplier ?? 1.0,
+    msrpMultiplier,
     flagshipPct: binSplit.flagshipPct,
     hasCryoCoolingTech: state.unlockedTechs.includes('cryo_cooling'),
     hasThermalScientist: state.scientists.some(
@@ -427,6 +598,13 @@ export function launchNewSku(
     ),
     unlockedTechCount: state.unlockedTechs.length,
   });
+
+  const defaultAlloc: AllocationTarget =
+    opts.computeClass === 'defense_rad_hard'
+      ? 'defense'
+      : opts.computeClass === 'orbital_space_node'
+        ? 'space'
+        : 'cloud';
 
   const newSku: ProductSku = {
     id: `sku_${state.quarter}_${num}`,
@@ -439,12 +617,13 @@ export function launchNewSku(
       layout,
       memoryTier,
       tdpWatts,
-      clockGhz: Number((spec.defaultClockGhz * (1 + (opts.clockBoostPct ?? 0) / 100)).toFixed(2)),
+      clockBoostPct,
+      clockGhz: Number((spec.defaultClockGhz * (1 + clockBoostPct / 100)).toFixed(2)),
       coreCount: spec.defaultCoreCount,
       launchedQuarter: state.quarter,
     },
-    msrpMultiplier: opts.msrpMultiplier ?? 1.0,
-    allocation: opts.allocation ?? (opts.computeClass === 'defense_rad_hard' ? 'defense' : opts.computeClass === 'orbital_space_node' ? 'space' : 'cloud'),
+    msrpMultiplier,
+    allocation: opts.allocation ?? defaultAlloc,
     rmaBufferPct: 5,
     launchHype: Math.min(
       100,
@@ -453,11 +632,14 @@ export function launchNewSku(
     benchmarkCrown:
       NODE_ORDER.indexOf(state.activeNode) >= 3 &&
       binSplit.flagshipPct >= 42 &&
-      pressReview.thermalThrottlePct < 12,
+      pressReview.thermalThrottlePct < 14,
     marketPhase: 'launch_hype',
     binSplit,
     pressReview,
-    quarterlyRevenueM: Number((10 + pressReview.overallScore * 1.4).toFixed(1)),
+    quarterlyRevenueM:
+      state.resources.shippedUnits <= 0.01
+        ? 0
+        : Number((10 + pressReview.overallScore * 1.4).toFixed(1)),
     active: true,
   };
 
@@ -492,42 +674,17 @@ export function launchNewSku(
   };
 
   const contractRes = evaluateSideContracts(draftAfterLaunch, { newlyLaunchedSku: newSku });
-  const hasContractWin = contractRes.completedNow.length > 0;
-  const nextCueSeq = (state.rewardCueSeq ?? 0) + (hasContractWin ? 1 : 0);
-  const updatedSkusWithHype =
-    contractRes.pressHypeBonus > 0
-      ? draftAfterLaunch.skus.map((s, idx) =>
-          idx === 0
-            ? { ...s, launchHype: Math.min(100, s.launchHype + contractRes.pressHypeBonus) }
-            : s,
-        )
-      : draftAfterLaunch.skus;
+  const settledState = applyContractEvalResult(
+    draftAfterLaunch,
+    contractRes,
+    mutMod.tensionFloor,
+  );
 
   return {
     ok: true,
     pressReview,
     message: `${codename} reviewed ${pressReview.overallScore}/10 by ${pressReview.outletName} — ${pressReview.bottleneckVerdict}`,
-    state: {
-      ...draftAfterLaunch,
-      cashM: Number((draftAfterLaunch.cashM + contractRes.cashDeltaM).toFixed(1)),
-      rdPoints: Number((draftAfterLaunch.rdPoints + contractRes.rdDelta).toFixed(1)),
-      marketShare: Number(
-        Math.max(1, Math.min(95, draftAfterLaunch.marketShare + contractRes.marketShareDelta)).toFixed(1),
-      ),
-      skus: updatedSkusWithHype,
-      sideContracts: contractRes.nextContracts,
-      contractsCompleted:
-        (draftAfterLaunch.contractsCompleted ?? 0) + contractRes.completedNow.length,
-      rewardCueSeq: nextCueSeq,
-      lastRewardCue: hasContractWin
-        ? {
-            kind: 'contract_complete',
-            quarter: state.quarter,
-            seq: nextCueSeq,
-            label: contractRes.completedNow[0]!.title,
-          }
-        : draftAfterLaunch.lastRewardCue,
-    },
+    state: settledState,
   };
 }
 
@@ -541,17 +698,42 @@ export function updateSkuSettings(
     active?: boolean;
   },
 ): GameState {
+  if (state.status !== 'playing') return state;
+  const target = state.skus.find((s) => s.id === skuId);
+  if (!target) return state;
+
+  // Enforce max 6 active SKUs even when re-activating a retired line
+  const activeCount = state.skus.filter((s) => s.active).length;
+  if (patch.active === true && !target.active && activeCount >= 6) {
+    return state;
+  }
+
+  // Enforce allocation prerequisites & bounds
+  let nextAlloc = target.allocation;
+  if (patch.allocation !== undefined && VALID_ALLOCATIONS.has(patch.allocation)) {
+    if (patch.allocation === 'defense' && state.defenseTier < 1) return state;
+    if (patch.allocation === 'space' && !state.unlockedTechs.includes('space_leo_sat')) return state;
+    nextAlloc = patch.allocation;
+  }
+
+  let nextMsrp = target.msrpMultiplier;
+  if (patch.msrpMultiplier !== undefined) {
+    if (!Number.isFinite(patch.msrpMultiplier)) return state;
+    nextMsrp = Number(Math.max(0.8, Math.min(1.35, patch.msrpMultiplier)).toFixed(2));
+  }
+
   return {
     ...state,
     skus: state.skus.map((s) => {
       if (s.id !== skuId) return s;
+      const cleanName = patch.codename ? patch.codename.trim().slice(0, 28) : '';
       return {
         ...s,
-        msrpMultiplier: patch.msrpMultiplier ?? s.msrpMultiplier,
-        allocation: patch.allocation ?? s.allocation,
+        msrpMultiplier: nextMsrp,
+        allocation: nextAlloc,
         active: patch.active ?? s.active,
-        architecture: patch.codename
-          ? { ...s.architecture, codename: patch.codename.slice(0, 28) }
+        architecture: cleanName
+          ? { ...s.architecture, codename: cleanName }
           : s.architecture,
       };
     }),

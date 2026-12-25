@@ -232,10 +232,11 @@ export function getEffectiveDieAreaCm2(
   dieAreaMm2: number,
   layout: PackagingLayout,
 ): number {
+  const safeMm2 = Number.isFinite(dieAreaMm2) ? Math.max(40, Math.min(1000, dieAreaMm2)) : 260;
   // Chiplet 3D splits giant dies into smaller modular tiles, dramatically improving Murphy yield!
   const chipletFactor =
     layout === 'chiplet_3d' ? 0.58 : layout === 'interposer_2_5d' ? 0.78 : 1.0;
-  return Math.max(0.25, (dieAreaMm2 / 100) * chipletFactor);
+  return Math.max(0.25, (safeMm2 / 100) * chipletFactor);
 }
 
 export function getMemoryCostAndPerfBonus(memory: MemoryTier): {
@@ -257,6 +258,7 @@ export interface SiliconArchitecture {
   layout: PackagingLayout;
   memoryTier: MemoryTier;
   tdpWatts: number;
+  clockBoostPct?: number;
   clockGhz?: number;
   coreCount?: number;
   launchedQuarter: number;

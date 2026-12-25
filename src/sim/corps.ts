@@ -735,6 +735,7 @@ export function acceptCorpDeal(
   state: GameState,
   dealId: string,
 ): { state: GameState; ok: boolean; error?: string } {
+  if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
   const deal = state.corpDeals.find((d) => d.id === dealId);
   if (!deal) return { state, ok: false, error: 'Deal is no longer available.' };
   if (state.cashM < deal.costCashM) {

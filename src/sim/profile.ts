@@ -1,3 +1,4 @@
+import { FABIPEDIA_BY_ID } from '../data/fabipedia';
 import { TOTAL_FABIPEDIA_ENTRIES, computeCampaignScore } from './achievements';
 import { computePlayerValuationM } from './chronicle';
 import {
@@ -8,6 +9,7 @@ import {
   recordDailyChallengeBest,
 } from './dailySeed';
 import { computeStreakMultiplier } from './gamification';
+import { hasForbiddenObjectKeys } from './mods';
 import { areMutatorsLeaderboardEligible } from './mutators';
 import type { PersistentProfile, StorageLike } from './save';
 import type { GameState } from './types';
@@ -575,6 +577,15 @@ export function evaluateMedalTier(
   };
 }
 
+export interface RunHighWaterMark {
+  quarter: number;
+  buildings: number;
+  skus: number;
+  contracts: number;
+  crises: number;
+  launches: number;
+}
+
 export interface PlayerMetaProfile {
   schemaVersion: number;
   directorXp: number;
@@ -605,6 +616,7 @@ export interface PlayerMetaProfile {
   unlockedEmblems: BannerEmblemId[];
   activeEmblem: BannerEmblemId;
   recordedRunKeys: string[];
+  runHighWater?: Record<string, RunHighWaterMark>;
 }
 
 export function createDefaultMetaProfile(): PlayerMetaProfile {
@@ -638,6 +650,7 @@ export function createDefaultMetaProfile(): PlayerMetaProfile {
     unlockedEmblems: ['wafer_disc'],
     activeEmblem: 'wafer_disc',
     recordedRunKeys: [],
+    runHighWater: {},
   };
 }
 
@@ -699,13 +712,25 @@ export function migrateMetaProfile(
   legacyV5?: Partial<PersistentProfile> | null,
 ): PlayerMetaProfile {
   const base = createDefaultMetaProfile();
-  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const obj =
+    raw && typeof raw === 'object' && !Array.isArray(raw) && !hasForbiddenObjectKeys(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
 
-  const legacyFab = cleanStringList(legacyV5?.discoveredFabipedia);
-  const discoveredFabipedia = Array.from(
-    new Set([...legacyFab, ...cleanStringList(obj.discoveredFabipedia)]),
+  const legacyFab = cleanStringList(legacyV5?.discoveredFabipedia).filter((id) =>
+    Object.prototype.hasOwnProperty.call(FABIPEDIA_BY_ID, id),
   );
-  const masteredQuizIds = cleanStringList(obj.masteredQuizIds);
+  const discoveredFabipedia = Array.from(
+    new Set([
+      ...legacyFab,
+      ...cleanStringList(obj.discoveredFabipedia).filter((id) =>
+        Object.prototype.hasOwnProperty.call(FABIPEDIA_BY_ID, id),
+      ),
+    ]),
+  );
+  const masteredQuizIds = cleanStringList(obj.masteredQuizIds).filter((id) =>
+    Object.prototype.hasOwnProperty.call(FABIPEDIA_BY_ID, id),
+  );
 
   // Migrate legacy dailyScores if dailyHistory is empty
   let dailyHistory: DailyChallengeHistoryEntry[] = [];
@@ -901,15 +926,64 @@ export function syncMetaProfileWithState(
     bestDiplomacyMomentum: 0,
   };
   const streakMult = computeStreakMultiplier(streaks);
-  const leaderboardEligible = areMutatorsLeaderboardEligible(state.activeMutators ?? []);
+  const mutatorEligible = areMutatorsLeaderboardEligible(state.activeMutators ?? []);
+  const leaderboardEligible =
+    mutatorEligible &&
+    !state.leaderboardDisqualified &&
+    state.difficulty !== 'cozy' &&
+    !state.activeModPack;
+
+  // Per-seed high-water mark prevents Rollback 1Q or Daily Seed re-roll XP/stat farming
+  const runSeedKey = `${state.challengeMode}_${state.dailyDateKey ?? state.seedCode}_${state.regionId}_${state.difficulty}`;
+  const prevHighWaterMap = prev.runHighWater ?? {};
+  const prevHw: RunHighWaterMark = prevHighWaterMap[runSeedKey] ?? {
+    quarter: 1,
+    buildings: 0,
+    skus: 0,
+    contracts: 0,
+    crises: 0,
+    launches: 0,
+  };
+  const liveSkusLaunched = Math.max(0, state.skus.length - 1);
+  const liveContracts = state.contractsCompleted ?? 0;
+  const liveCrises = state.eventHistory.length;
 
   let xpGain = 0;
-  const qAdv = Math.max(0, Math.floor(deltas.quartersAdvanced ?? 0));
-  const bBuilt = Math.max(0, Math.floor(deltas.buildingsBuilt ?? 0));
-  const sLaunched = Math.max(0, Math.floor(deltas.skusLaunched ?? 0));
-  const cDone = Math.max(0, Math.floor(deltas.contractsCompleted ?? 0));
-  const crDone = Math.max(0, Math.floor(deltas.crisesResolved ?? 0));
-  const orbDone = Math.max(0, Math.floor(deltas.orbitalLaunched ?? 0));
+  const qAdv = Math.min(
+    Math.max(0, Math.floor(deltas.quartersAdvanced ?? 0)),
+    Math.max(0, state.quarter - prevHw.quarter),
+  );
+  const bBuilt = Math.min(
+    Math.max(0, Math.floor(deltas.buildingsBuilt ?? 0)),
+    Math.max(0, state.buildingsConstructed - prevHw.buildings),
+  );
+  const sLaunched = Math.min(
+    Math.max(0, Math.floor(deltas.skusLaunched ?? 0)),
+    Math.max(0, liveSkusLaunched - prevHw.skus),
+  );
+  const cDone = Math.min(
+    Math.max(0, Math.floor(deltas.contractsCompleted ?? 0)),
+    Math.max(0, liveContracts - prevHw.contracts),
+  );
+  const crDone = Math.min(
+    Math.max(0, Math.floor(deltas.crisesResolved ?? 0)),
+    Math.max(0, liveCrises - prevHw.crises),
+  );
+  const orbDone = Math.min(
+    Math.max(0, Math.floor(deltas.orbitalLaunched ?? 0)),
+    Math.max(0, state.orbitalLaunches - prevHw.launches),
+  );
+
+  const nextHw: RunHighWaterMark = {
+    quarter: Math.max(prevHw.quarter, state.quarter),
+    buildings: Math.max(prevHw.buildings, state.buildingsConstructed),
+    skus: Math.max(prevHw.skus, liveSkusLaunched),
+    contracts: Math.max(prevHw.contracts, liveContracts),
+    crises: Math.max(prevHw.crises, liveCrises),
+    launches: Math.max(prevHw.launches, state.orbitalLaunches),
+  };
+  const hwEntries = Object.entries({ ...prevHighWaterMap, [runSeedKey]: nextHw }).slice(-32);
+  const nextRunHighWater = Object.fromEntries(hwEntries);
 
   xpGain += Math.round(qAdv * 14 * streakMult);
   xpGain += bBuilt * 8;
@@ -918,10 +992,11 @@ export function syncMetaProfileWithState(
   xpGain += crDone * 18;
   xpGain += orbDone * 55;
 
-  // New Fabipedia discovery XP (+12 XP per newly discovered entry)
+  // New Fabipedia discovery XP (+12 XP per newly discovered valid entry)
   const fabSet = new Set(prev.discoveredFabipedia);
   let newFabCount = 0;
   for (const fid of state.unlockedFabipedia) {
+    if (!Object.prototype.hasOwnProperty.call(FABIPEDIA_BY_ID, fid)) continue;
     if (!fabSet.has(fid)) {
       fabSet.add(fid);
       newFabCount++;
@@ -929,10 +1004,15 @@ export function syncMetaProfileWithState(
   }
   xpGain += newFabCount * 12;
 
-  // Check game start / completion deduplication
-  let gamesPlayed = prev.gamesPlayed + (deltas.newGameStarted ? 1 : 0);
-  let gamesWon = prev.gamesWon;
+  // Check game start / completion deduplication (re-rolling same seed does not inflate gamesPlayed)
+  const startKey = `START_${runSeedKey}`;
   const recordedRunKeys = [...prev.recordedRunKeys];
+  let gamesPlayed = prev.gamesPlayed;
+  if (deltas.newGameStarted && !recordedRunKeys.includes(startKey)) {
+    recordedRunKeys.push(startKey);
+    gamesPlayed += 1;
+  }
+  let gamesWon = prev.gamesWon;
   const isWon =
     state.status === 'won' ||
     state.status === 'won_space' ||
@@ -1013,29 +1093,38 @@ export function syncMetaProfileWithState(
     streaks.diplomacyMomentum,
   );
 
-  // Daily Seed Personal Best history (last 30 days)
+  // Daily Seed Personal Best history (last 30 days) — strictly verifies official Daily Seed spec
   let dailyHistory = prev.dailyHistory;
   if (state.challengeMode === 'daily_challenge' && state.dailyDateKey && leaderboardEligible) {
     const spec = getDailySeedChallenge(new Date(`${state.dailyDateKey}T12:00:00Z`));
-    const medal = evaluateDailyMedal(rawScore, spec.thresholds);
-    dailyHistory = recordDailyChallengeBest(dailyHistory, {
-      dateKey: state.dailyDateKey,
-      seedCode: state.seedCode,
-      challengeCode: encodeChallengeCode({
+    const expectedMuts = [...spec.mutators].sort().join(',');
+    const actualMuts = [...(state.activeMutators ?? [])].sort().join(',');
+    if (
+      state.seedCode === spec.seedCode &&
+      state.regionId === spec.regionId &&
+      state.difficulty === spec.difficulty &&
+      expectedMuts === actualMuts
+    ) {
+      const medal = evaluateDailyMedal(rawScore, spec.thresholds);
+      dailyHistory = recordDailyChallengeBest(dailyHistory, {
+        dateKey: state.dailyDateKey,
         seedCode: state.seedCode,
+        challengeCode: encodeChallengeCode({
+          seedCode: state.seedCode,
+          regionId: state.regionId,
+          difficulty: state.difficulty,
+          mutators: state.activeMutators ?? [],
+        }),
         regionId: state.regionId,
-        difficulty: state.difficulty,
-        mutators: state.activeMutators ?? [],
-      }),
-      regionId: state.regionId,
-      mutators: [...(state.activeMutators ?? [])],
-      score: rawScore,
-      medal,
-      activeNode: state.activeNode,
-      yieldPct: Number(state.yieldBreakdown.yieldPct.toFixed(1)),
-      quarters: state.quarter,
-      savedAtIso: new Date().toISOString(),
-    });
+        mutators: [...(state.activeMutators ?? [])],
+        score: rawScore,
+        medal,
+        activeNode: state.activeNode,
+        yieldPct: Number(state.yieldBreakdown.yieldPct.toFixed(1)),
+        quarters: state.quarter,
+        savedAtIso: new Date().toISOString(),
+      });
+    }
   }
 
   // Evaluate all 36 medal metrics monotonically
@@ -1172,6 +1261,7 @@ export function syncMetaProfileWithState(
     unlockedMedals,
     dailyHistory,
     recordedRunKeys: recordedRunKeys.slice(-64),
+    runHighWater: nextRunHighWater,
   };
 
   const cosmetics = computeUnlockedCosmetics(updated);
@@ -1199,6 +1289,17 @@ export function recordQuizMastery(
   alreadyMastered: boolean;
   scholarTier: MedalTierRank | null;
 } {
+  if (
+    typeof entryId !== 'string' ||
+    !Object.prototype.hasOwnProperty.call(FABIPEDIA_BY_ID, entryId)
+  ) {
+    return {
+      profile: prev,
+      xpGained: 0,
+      alreadyMastered: false,
+      scholarTier: prev.unlockedMedals.cm_quiz_scholar ?? null,
+    };
+  }
   if (prev.masteredQuizIds.includes(entryId)) {
     return {
       profile: prev,

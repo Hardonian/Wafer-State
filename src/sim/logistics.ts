@@ -70,6 +70,8 @@ export function createInitialLogistics(): LogisticsState {
 }
 
 export function setTransitLane(state: GameState, lane: TransitLaneId): GameState {
+  if (state.status !== 'playing') return state;
+  if (!Object.prototype.hasOwnProperty.call(TRANSIT_LANES, lane)) return state;
   const fabSet = new Set(state.unlockedFabipedia);
   fabSet.add('m4_logistics_lanes');
   return {
@@ -85,6 +87,9 @@ export function setTransitLane(state: GameState, lane: TransitLaneId): GameState
 export function upgradeEsdPackaging(
   state: GameState,
 ): { state: GameState; ok: boolean; message: string } {
+  if (state.status !== 'playing') {
+    return { state, ok: false, message: 'Campaign has ended.' };
+  }
   const cur = state.logistics.esdCleanroomPackagingTier;
   if (cur >= 3) return { state, ok: false, message: 'ESD & FOUP Nitrogen Pods already at Tier 3.' };
   const costM = cur === 1 ? 22 : 36;

@@ -89,19 +89,24 @@ function scoreAction(
     if (doctrine === 'Cost Leader') score += 30;
     if (macro.phase === 'inventory_glut') score += 22;
     if (playerMarketShare > 24) score += 12;
+    if (playerMarketShare >= 36) score += 14;
   } else if (action === 'poach_scientist') {
     if (doctrine === 'Leading-Edge Pursuer' || doctrine === 'Aggressive Acquirer') score += 20;
     if (corp.attitude < 0) score += 10;
+    if (playerMarketShare >= 36) score += 12;
   } else if (action === 'supplier_bid') {
     if (doctrine === 'Vertical Monopolist') score += 30;
     if (macro.phase === 'ai_surge') score += 12;
+    if (playerMarketShare >= 38) score += 10;
   } else if (action === 'cross_license') {
     if (doctrine === 'Patent Litigant') score += 26;
     if (corp.attitude >= 15) score += 16;
+    if (playerMarketShare >= 36) score += 10;
   } else if (action === 'covert_probe') {
     if (doctrine === 'Aggressive Acquirer' || doctrine === 'Defense Hawk') score += 18;
     if (playerAuditHeat >= 40) score += 22;
     if (corp.attitude < -15) score += 12;
+    if (playerMarketShare >= 40) score += 10;
   } else if (action === 'hostile_share_buy') {
     if (doctrine === 'Aggressive Acquirer') score += 28;
     if (macro.phase === 'inventory_glut') score += 18;

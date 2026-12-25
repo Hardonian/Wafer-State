@@ -51,6 +51,22 @@ const VALID_DOCTRINES = new Set<string>([
 ]);
 
 const UNSAFE_PATTERN = /(https?:\/\/|<script|javascript:|eval\s*\(|Function\s*\()/i;
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function hasForbiddenObjectKeys(value: unknown, depth = 0): boolean {
+  if (depth > 16) return true;
+  if (!value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasForbiddenObjectKeys(item, depth + 1));
+  }
+  for (const key of Object.keys(value)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key)) return true;
+    if (hasForbiddenObjectKeys((value as Record<string, unknown>)[key], depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function hasUnsafeString(value: unknown, depth = 0): boolean {
   if (depth > 8) return true;
@@ -82,6 +98,13 @@ export function validateModPackJson(
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { ok: false, errors: ['Mod pack root must be a JSON object.'] };
+  }
+
+  if (hasForbiddenObjectKeys(parsed)) {
+    return {
+      ok: false,
+      errors: ['Blocked unsafe prototype-pollution key (__proto__, constructor, or prototype).'],
+    };
   }
 
   if (hasUnsafeString(parsed)) {
@@ -123,13 +146,13 @@ export function validateModPackJson(
       if (typeof sc.startingNode !== 'string' || !VALID_NODES.has(sc.startingNode)) {
         errors.push('scenario.startingNode must be a valid node (28nm..1.4nm).');
       }
-      if (typeof sc.startingCashM !== 'number' || sc.startingCashM < 80 || sc.startingCashM > 2000) {
+      if (typeof sc.startingCashM !== 'number' || !Number.isFinite(sc.startingCashM) || sc.startingCashM < 80 || sc.startingCashM > 2000) {
         errors.push('scenario.startingCashM must be between 80 and 2000.');
       }
-      if (typeof sc.startingTension !== 'number' || sc.startingTension < 0 || sc.startingTension > 85) {
+      if (typeof sc.startingTension !== 'number' || !Number.isFinite(sc.startingTension) || sc.startingTension < 0 || sc.startingTension > 85) {
         errors.push('scenario.startingTension must be between 0 and 85.');
       }
-      if (typeof sc.quartersLimit !== 'number' || sc.quartersLimit < 8 || sc.quartersLimit > 60) {
+      if (typeof sc.quartersLimit !== 'number' || !Number.isFinite(sc.quartersLimit) || sc.quartersLimit < 8 || sc.quartersLimit > 60) {
         errors.push('scenario.quartersLimit must be between 8 and 60.');
       }
       if (typeof sc.seedCode !== 'string' || sc.seedCode.trim().length < 3 || sc.seedCode.length > 24) {

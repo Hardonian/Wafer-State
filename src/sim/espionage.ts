@@ -105,8 +105,10 @@ export function executeCovertOp(
   if (state.status !== 'playing') {
     return { state, ok: false, caught: false, message: 'Campaign has ended.' };
   }
+  if (!Object.prototype.hasOwnProperty.call(COVERT_OPS, opId)) {
+    return { state, ok: false, caught: false, message: 'Unknown operation.' };
+  }
   const op = COVERT_OPS[opId];
-  if (!op) return { state, ok: false, caught: false, message: 'Unknown operation.' };
   const usedThisQtr = state.opsThisQuarter ?? 0;
   if (usedThisQtr >= 2) {
     return {

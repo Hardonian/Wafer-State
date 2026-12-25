@@ -45,7 +45,7 @@ export interface SideContract {
   reward: SideContractReward;
 }
 
-export const CONTRACT_ERA_SPAN_QUARTERS = 6;
+export const CONTRACT_ERA_SPAN_QUARTERS = 4;
 
 export function getContractEra(quarter: number): number {
   return Math.max(1, Math.floor((Math.max(1, quarter) - 1) / CONTRACT_ERA_SPAN_QUARTERS) + 1);
@@ -120,7 +120,7 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
         kind: 'dual_source_hbm',
         title: 'Resilient Memory Corridor',
         objectiveText: 'Dual-Source HBM or Specialty Gas',
-        rewardText: `-8 Supply/Tension Risk & +$${cashM}M`,
+        rewardText: `-8 Tension & +$${cashM}M`,
         progress: 0,
         target: 1,
         unit: 'Channel',
@@ -190,7 +190,7 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
         kind: 'stockpile_buffer',
         title: 'Strategic Buffer Reserve',
         objectiveText: `Hold >=${targetBuf} Qtrs Total Material Stockpile`,
-        rewardText: `+$${cashM}M & -4 Supply Risk`,
+        rewardText: `+$${cashM}M & -4 Tension`,
         progress: Math.floor(cur),
         target: targetBuf,
         unit: 'Qtrs',
@@ -462,5 +462,57 @@ export function evaluateSideContracts(
     marketShareDelta: Number(marketShareDelta.toFixed(2)),
     pressHypeBonus,
     sootheSupplyRisk,
+  };
+}
+
+/**
+ * Single-source-of-truth contract settlement helper so instant completions and quarter-tick
+ * completions always credit the exact same Cash, R&D, Tension, Market Share, and Supply rewards.
+ */
+export function applyContractEvalResult(
+  state: GameState,
+  evalRes: ContractEvalResult,
+  tensionFloor = 0,
+): GameState {
+  if (evalRes.completedNow.length === 0) {
+    return {
+      ...state,
+      sideContracts: evalRes.nextContracts,
+    };
+  }
+  const nextCueSeq = (state.rewardCueSeq ?? 0) + 1;
+  const nextSupply = evalRes.sootheSupplyRisk
+    ? state.supplyChain.map((m) => ({ ...m, disruptedQuarters: 0 }))
+    : state.supplyChain;
+  const nextSkus =
+    evalRes.pressHypeBonus > 0
+      ? state.skus.map((s, idx) =>
+          idx === 0
+            ? { ...s, launchHype: Math.min(100, s.launchHype + evalRes.pressHypeBonus) }
+            : s,
+        )
+      : state.skus;
+
+  return {
+    ...state,
+    cashM: Number((state.cashM + evalRes.cashDeltaM).toFixed(1)),
+    rdPoints: Number((state.rdPoints + evalRes.rdDelta).toFixed(1)),
+    tension: Number(
+      Math.max(tensionFloor, Math.min(100, state.tension + evalRes.tensionDelta)).toFixed(1),
+    ),
+    marketShare: Number(
+      Math.max(1, Math.min(95, state.marketShare + evalRes.marketShareDelta)).toFixed(1),
+    ),
+    supplyChain: nextSupply,
+    skus: nextSkus,
+    sideContracts: evalRes.nextContracts,
+    contractsCompleted: (state.contractsCompleted ?? 0) + evalRes.completedNow.length,
+    rewardCueSeq: nextCueSeq,
+    lastRewardCue: {
+      kind: 'contract_complete',
+      quarter: state.quarter,
+      seq: nextCueSeq,
+      label: evalRes.completedNow[0]!.title,
+    },
   };
 }

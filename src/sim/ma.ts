@@ -2,19 +2,27 @@ import type { MegaCorpState } from './corps';
 import type { GameState } from './types';
 
 function clamp(v: number, lo: number, hi: number): number {
+  if (!Number.isFinite(v)) return lo;
   return Math.max(lo, Math.min(hi, v));
 }
 
 export function getStakePurchaseCostM(corp: MegaCorpState, stakeStepPct = 15): number {
+  const safeStep = clamp(Math.round(stakeStepPct), 5, 60);
   const distressDiscount = corp.distressed ? 0.84 : 1.0;
-  return Math.max(15, Math.round(corp.marketCapM * (stakeStepPct / 100) * distressDiscount));
+  return Math.max(15, Math.round(corp.marketCapM * (safeStep / 100) * distressDiscount));
 }
 
-export function getTakeoverCostM(corp: MegaCorpState): number {
+export function getTakeoverCostM(
+  corp: MegaCorpState,
+  opts?: { interestRatePct?: number; hasActiveDebt?: boolean },
+): number {
   const remainingFrac = Math.max(0.1, (100 - corp.playerStakePct) / 100);
   // Distressed targets accept a gentle 10% premium; healthy targets demand 28% hostile premium
   const premium = corp.distressed ? 1.1 : corp.attitude >= 25 ? 1.16 : 1.28;
-  return Math.max(45, Math.round(corp.marketCapM * remainingFrac * premium));
+  // Macro interest-rate & active bridge-debt leverage financing risk on M&A buyouts
+  const rate = clamp(opts?.interestRatePct ?? 4.0, 2.5, 12.0);
+  const leverageSpread = 1 + Math.max(0, (rate - 4.0) * 0.03) + (opts?.hasActiveDebt ? 0.06 : 0);
+  return Math.max(45, Math.round(corp.marketCapM * remainingFrac * premium * leverageSpread));
 }
 
 export function buyCorpStake(
@@ -23,6 +31,9 @@ export function buyCorpStake(
   stepPct = 15,
 ): { state: GameState; ok: boolean; error?: string; message?: string } {
   if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  if (!Number.isFinite(stepPct) || stepPct <= 0) {
+    return { state, ok: false, error: 'Invalid equity stake percentage.' };
+  }
   const safeStep = clamp(Math.round(stepPct), 5, 60);
   const corp = state.corps.find((c) => c.id === corpId);
   if (!corp) return { state, ok: false, error: 'Corporation not found.' };
@@ -85,6 +96,9 @@ export function sellCorpStake(
   stepPct = 15,
 ): { state: GameState; ok: boolean; error?: string } {
   if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  if (!Number.isFinite(stepPct) || stepPct <= 0) {
+    return { state, ok: false, error: 'Invalid equity stake percentage.' };
+  }
   const safeStep = clamp(Math.round(stepPct), 5, 60);
   const corp = state.corps.find((c) => c.id === corpId);
   if (!corp || corp.acquiredByPlayer || corp.playerStakePct < safeStep) {
@@ -135,13 +149,17 @@ export function launchHostileTakeover(
   if (!corp) return { state, ok: false, error: 'Corporation not found.' };
   if (corp.acquiredByPlayer) return { state, ok: false, error: 'Already acquired.' };
 
-  const cost = getTakeoverCostM(corp);
+  const cost = getTakeoverCostM(corp, {
+    interestRatePct: state.macro?.interestRatePct,
+    hasActiveDebt: state.bridgeLoanQuartersLeft > 0,
+  });
   if (state.cashM < cost) {
     return { state, ok: false, error: `Need $${cost}M to complete takeover of ${corp.name}.` };
   }
 
-  // Antitrust & diplomatic friction from mega-mergers
-  const tensionHit = corp.sector === 'foundry' ? 9 : corp.sector === 'optics_supply' ? 11 : 6;
+  // Antitrust & diplomatic friction from mega-mergers (+2 extra scrutiny on leveraged debt buyouts)
+  const baseTensionHit = corp.sector === 'foundry' ? 9 : corp.sector === 'optics_supply' ? 11 : 6;
+  const tensionHit = baseTensionHit + (state.bridgeLoanQuartersLeft > 0 ? 2 : 0);
   const shareBoost = corp.sector === 'foundry' ? 5.5 : 2.0;
 
   const nextCorps = state.corps.map((c) =>

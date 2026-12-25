@@ -32,6 +32,8 @@ export interface CharacterProfile {
   loyalty: number; // 0..100 (higher = lower whistleblower risk)
   scandalRisk: number; // 0..100
   lastSummitQuarter?: number;
+  lastFavorQuarter?: number;
+  lastVettedQuarter?: number;
   callout: string;
   fabipediaId: string;
 }
@@ -486,11 +488,19 @@ export function interactWithCharacter(
   }
 
   if (action === 'cash_favor') {
+    if (ch.lastFavorQuarter === state.quarter) {
+      return { state, ok: false, message: `Already called in a favor with ${ch.name} this quarter.` };
+    }
     if (ch.leverage < 25) {
       return { state, ok: false, message: `Need at least 25 Leverage with ${ch.name} (have ${ch.leverage}).` };
     }
+    if (ch.archetype === 'Security Chief' && state.cashM < 8) {
+      return { state, ok: false, message: 'Need $8M compliance filing fee to seal audit review.' };
+    }
     const nextChars = state.characters.map((c) =>
-      c.id === characterId ? { ...c, leverage: clamp(c.leverage - 25, 0, 100) } : c,
+      c.id === characterId
+        ? { ...c, leverage: clamp(c.leverage - 25, 0, 100), lastFavorQuarter: state.quarter }
+        : c,
     );
     let rewardCash = 0;
     let rewardRd = 0;
@@ -505,8 +515,9 @@ export function interactWithCharacter(
       auditDelta = 6;
       msg = `Cashed favor with ${ch.name}: structured bridge capital (+$34M, +6 Audit Heat).`;
     } else if (ch.archetype === 'Security Chief') {
+      rewardCash = -8;
       auditDelta = -14;
-      msg = `Cashed favor with ${ch.name}: sealed compliance review (-14 Audit Heat).`;
+      msg = `Cashed favor with ${ch.name}: independent compliance review (-$8M fee, -14 Audit Heat).`;
     } else {
       rewardRd = 18;
       msg = `Cashed favor with ${ch.name}: shared process insights (+18 R&D).`;
@@ -527,7 +538,10 @@ export function interactWithCharacter(
     };
   }
 
-  // loyalty_check: vet internal leaks & reduce scandal exposure
+  // loyalty_check: vet internal leaks & reduce scandal exposure (max 1/quarter per character)
+  if (ch.lastVettedQuarter === state.quarter) {
+    return { state, ok: false, message: `Already completed ethics vetting for ${ch.name} this quarter.` };
+  }
   const costM = 10;
   if (state.cashM < costM) return { state, ok: false, message: `Need $${costM}M for ethics & loyalty review.` };
   const nextChars = state.characters.map((c) =>
@@ -536,6 +550,7 @@ export function interactWithCharacter(
           ...c,
           loyalty: clamp(c.loyalty + 14, 0, 100),
           scandalRisk: clamp(c.scandalRisk - 12, 0, 100),
+          lastVettedQuarter: state.quarter,
         }
       : c,
   );
