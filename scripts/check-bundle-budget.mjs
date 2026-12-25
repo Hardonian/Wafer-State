@@ -11,7 +11,10 @@ const ASSETS_DIR = path.join(DIST_DIR, 'assets');
 
 // Strict gzip budgets (in KiB) for Web/PWA, Steam (Tauri), and Android (Capacitor)
 const GZIP_BUDGETS_KIB = {
-  'sim-engine': 75,
+  // Milestone 9: 75 -> 82 KiB for streak/contract/mutator/nemesis/daily-seed sim logic (profile+medals split out below)
+  'sim-engine': 82,
+  'meta-profile': 12,
+  'fabipedia-quiz': 20,
   'game-data': 40,
   'render-engine': 35,
   index: 65,
@@ -40,6 +43,9 @@ function main() {
     let budgetKey = null;
     if (file.endsWith('.css')) budgetKey = 'css';
     else if (file.startsWith('sim-engine-')) budgetKey = 'sim-engine';
+    else if (file.startsWith('sim-gamification-')) budgetKey = 'sim-gamification';
+    else if (file.startsWith('meta-profile-')) budgetKey = 'meta-profile';
+    else if (file.startsWith('fabipedia-quiz-')) budgetKey = 'fabipedia-quiz';
     else if (file.startsWith('game-data-')) budgetKey = 'game-data';
     else if (file.startsWith('render-engine-')) budgetKey = 'render-engine';
     else if (file.startsWith('react-vendor-')) budgetKey = 'react-vendor';

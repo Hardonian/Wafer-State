@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Award, BookOpen, Box, Camera, Download, Eye, Flame, Grid2x2 } from 'lucide-react';
 import { type AudioVolumes, soundEngine } from './audio/soundEngine';
 import type { CampaignOrScenarioId } from './data/campaigns';
@@ -15,10 +15,12 @@ import { interactWithCharacter } from './sim/characters';
 import { acceptCorpDeal } from './sim/corps';
 import { launchOrbitalPayload, upgradeDefenseTier } from './sim/defense_space';
 import {
+  acceptContractAction,
   advanceMultipleQuarters,
   advanceQuarter,
   advanceUntilAlert,
   createInitialState,
+  declineContractAction,
   demolishBuilding,
   enableEndlessMode,
   evaluateCampus,
@@ -51,6 +53,19 @@ import {
   saveToStorage,
   serializeSave,
 } from './sim/save';
+import {
+  CLEANROOM_THEMES,
+  type BannerEmblemId,
+  type CleanroomThemeId,
+  type PlayerMetaProfile,
+  getDirectorRankInfo,
+  loadMetaProfileFromStorage,
+  recordQuizMastery,
+  saveMetaProfileToStorage,
+  selectProfileCosmetics,
+  syncMetaProfileWithState,
+} from './sim/profile';
+import type { MutatorId, NemesisCounterTarget } from './sim/mutators';
 import { assignScientist, recruitScientist, scientistPaperPolicy } from './sim/scientists';
 import { launchNewSku, updateSkuSettings } from './sim/skus';
 import { manageSupplyMaterial } from './sim/supplyChain';
@@ -60,12 +75,14 @@ import {
   EndgameModal,
   SaveSettingsModal,
 } from './ui/AchievementsAndSaveModals';
-import { AdvisorBar } from './ui/AdvisorBar';
 import { BuildDock } from './ui/BuildDock';
 import { ChronicleModal } from './ui/ChronicleModal';
+import { ContractPills } from './ui/ContractPills';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { EventModal } from './ui/EventModal';
-import { FabipediaDrawer } from './ui/FabipediaDrawer';
+import { FlowCoach } from './ui/FlowCoach';
+import { NemesisBanner } from './ui/NemesisBanner';
+import { QuarterTallyBanner } from './ui/QuarterTallyBanner';
 import { GrandStrategyDrawer, type StrategyTabId } from './ui/GrandStrategyDrawer';
 import { SetupModal } from './ui/SetupModal';
 import { StoryBeatModal } from './ui/StoryBeatModal';
@@ -78,6 +95,9 @@ import { WorldWireBar } from './ui/WorldWireBar';
 import { useGamepadControls } from './ui/useGamepadControls';
 
 const sfx = soundEngine;
+
+const FabipediaDrawer = lazy(() => import('./ui/FabipediaDrawer'));
+const TrophyVaultModal = lazy(() => import('./ui/TrophyVaultModal'));
 
 interface ToastBanner {
   id: string;
@@ -157,6 +177,24 @@ export const App: React.FC = () => {
   const [awardsOpen, setAwardsOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastBanner[]>([]);
+  const [metaProfile, setMetaProfile] = useState<PlayerMetaProfile>(() =>
+    loadMetaProfileFromStorage(storage, initialBoot.prof),
+  );
+  const [trophyOpen, setTrophyOpen] = useState(false);
+  const [tallyVisible, setTallyVisible] = useState(false);
+  const [focusTile, setFocusTile] = useState<{ x: number; y: number; seq: number } | null>(null);
+  const stateRef = useRef<GameState>(initialBoot.game);
+  const metaRef = useRef<PlayerMetaProfile>(metaProfile);
+  const newGameFlagRef = useRef(false);
+  stateRef.current = state;
+
+  const accentColorHex =
+    (CLEANROOM_THEMES.find((t) => t.id === metaProfile.activeTheme) ?? CLEANROOM_THEMES[0]!)
+      .accentHex;
+  const rankInfo = useMemo(
+    () => getDirectorRankInfo(metaProfile.directorXp),
+    [metaProfile.directorXp],
+  );
 
   // Sync audio mute state
   useEffect(() => {
@@ -185,11 +223,68 @@ export const App: React.FC = () => {
   // Persist auto-save & celebrate newly unlocked achievements / Fabipedia entries
   const commitState = useCallback(
     (next: GameState) => {
+      const prev = stateRef.current;
+      const sameRun =
+        !newGameFlagRef.current &&
+        prev.seedCode === next.seedCode &&
+        prev.regionId === next.regionId &&
+        next.quarter >= prev.quarter;
+      stateRef.current = next;
       setState(next);
       setProfile((prevProf) => {
         const merged = saveToStorage(storage, next, prevProf);
         return merged;
       });
+
+      // Milestone 9: persistent Director XP / medals sync (survives New Game & Restart)
+      const synced = syncMetaProfileWithState(metaRef.current, next, {
+        quartersAdvanced: sameRun ? next.quarter - prev.quarter : 0,
+        buildingsBuilt: sameRun ? Math.max(0, next.buildingsConstructed - prev.buildingsConstructed) : 0,
+        skusLaunched: sameRun ? Math.max(0, next.skus.length - prev.skus.length) : 0,
+        contractsCompleted: sameRun
+          ? Math.max(0, (next.contractsCompleted ?? 0) - (prev.contractsCompleted ?? 0))
+          : 0,
+        crisesResolved: sameRun ? Math.max(0, next.eventHistory.length - prev.eventHistory.length) : 0,
+        orbitalLaunched: sameRun ? Math.max(0, next.orbitalLaunches - prev.orbitalLaunches) : 0,
+        newGameStarted: newGameFlagRef.current,
+      });
+      newGameFlagRef.current = false;
+      metaRef.current = synced.profile;
+      setMetaProfile(synced.profile);
+      saveMetaProfileToStorage(storage, synced.profile);
+
+      if (synced.newlyEarnedMedals.length > 0) {
+        sfx.play('medal_unlock');
+        for (const m of synced.newlyEarnedMedals.slice(0, 2)) {
+          pushToast('achievement', `Medal: ${m.title} · ${m.tier.toUpperCase()}`);
+        }
+      }
+      if (synced.rankUpTitle) {
+        pushToast('achievement', `Director Rank Up: ${synced.rankUpTitle}!`);
+      }
+
+      if (sameRun && next.quarter > prev.quarter && next.lastQuarterTally) {
+        setTallyVisible(true);
+        if (next.streaks && next.streaks.cleanBatch >= 2) {
+          sfx.playStreakChime(next.streaks.cleanBatch);
+        }
+      }
+      if (
+        sameRun &&
+        (next.rewardCueSeq ?? 0) > (prev.rewardCueSeq ?? 0) &&
+        next.lastRewardCue?.kind === 'contract_complete'
+      ) {
+        sfx.play('contract_complete');
+        pushToast('info', `Contract Complete: ${next.lastRewardCue.label}`);
+      }
+      if (
+        sameRun &&
+        next.nemesis?.leadFlipped &&
+        next.nemesis.flipQuarter === next.quarter &&
+        !(prev.nemesis?.leadFlipped && prev.nemesis.flipQuarter === next.quarter)
+      ) {
+        sfx.playNemesisStinger(next.nemesis.flipKind === 'overtake');
+      }
 
       if (next.recentAchievements.length > 0) {
         sfx.play('achievement');
@@ -201,7 +296,7 @@ export const App: React.FC = () => {
       if (next.recentFabipediaUnlocks.length > 0) {
         const first = FABIPEDIA_BY_ID[next.recentFabipediaUnlocks[0]!];
         if (first) {
-          pushToast('fabipedia', `Fabipedia Discovered: ${first.title}`);
+          pushToast('fabipedia', `Discovery Unlocked! ${first.title}`);
         }
       }
     },
@@ -227,6 +322,7 @@ export const App: React.FC = () => {
       scenarioId?: CampaignOrScenarioId;
       modPack?: CustomModPack | null;
       enabledExpansions?: string[];
+      mutators?: MutatorId[];
     }) => {
       const fresh = createInitialState({
         regionId: opts.regionId,
@@ -236,6 +332,7 @@ export const App: React.FC = () => {
         scenarioId: opts.scenarioId,
         modPack: opts.modPack,
         enabledExpansions: opts.enabledExpansions,
+        mutators: opts.mutators,
         persistentFabipedia: profile.discoveredFabipedia,
         persistentAchievements: profile.unlockedAchievements,
       });
@@ -243,6 +340,8 @@ export const App: React.FC = () => {
       setSelectedTool('cleanroom_hepa');
       setShowSetup(false);
       setSaveOpen(false);
+      setTallyVisible(false);
+      newGameFlagRef.current = true;
       commitState(fresh);
       sfx.play('build');
       pushToast('info', `Commissioned campus · Seed ${fresh.seedCode}`);
@@ -300,6 +399,7 @@ export const App: React.FC = () => {
 
   const handleNextQuarter = useCallback(() => {
     if (state.status !== 'playing' || state.pendingEvent || state.pendingStoryBeatId) return;
+    setTallyVisible(false);
     // Save compact WFS1 binary snapshot into rollback ring (last 6 quarters)
     const snap = encodeBinarySnapshot(state, profile);
     setRollbackRing((prev) => [...prev.slice(-5), snap]);
@@ -439,6 +539,7 @@ export const App: React.FC = () => {
         setFabOpen(false);
         setAwardsOpen(false);
         setSaveOpen(false);
+        setTrophyOpen(false);
         setPhotoMode(false);
         setSelectedTile(null);
         return;
@@ -447,7 +548,7 @@ export const App: React.FC = () => {
 
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!techOpen && !worldMapOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen) {
+        if (!techOpen && !worldMapOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen && !trophyOpen) {
           handleNextQuarter();
         }
         return;
@@ -465,6 +566,8 @@ export const App: React.FC = () => {
         setPerfHudOpen((o) => !o);
       } else if (lower === 'f') {
         setFabOpen((o) => !o);
+      } else if (lower === 'v') {
+        setTrophyOpen((o) => !o);
       } else if (lower === 'm') {
         toggleAudio();
       } else if (/^[0-9]$/.test(e.key)) {
@@ -489,6 +592,7 @@ export const App: React.FC = () => {
     strategyOpen,
     techOpen,
     toggleAudio,
+    trophyOpen,
     worldMapOpen,
   ]);
 
@@ -562,6 +666,11 @@ export const App: React.FC = () => {
             sfx.play('click');
             setAwardsOpen(true);
           }}
+          onOpenTrophyVault={() => {
+            sfx.play('click');
+            setTrophyOpen(true);
+          }}
+          rankLabel={`R${rankInfo.tier} ${rankInfo.title}`}
           onOpenSaveMenu={() => {
             sfx.play('click');
             setSaveOpen(true);
@@ -595,13 +704,67 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Live Advisor Coach Bar */}
-      {!photoMode && (
-        <AdvisorBar
-          tip={advisorTip}
-          onSelectRecommendedTool={(type) => {
-            setSelectedTool(type);
+      {/* Rivalry Nemesis Tracker (Q2+ for calm onboarding) */}
+      {!photoMode && (veteranShowAll || state.quarter >= 2) && (
+        <NemesisBanner
+          nemesis={state.nemesis ?? null}
+          colorblindMode={colorblindMode}
+          onCounterAction={(target: NemesisCounterTarget) => {
             sfx.play('click');
+            if (target === 'tech') setTechOpen(true);
+            else if (target === 'sku') {
+              setStrategyTab('silicon');
+              setStrategyOpen(true);
+            } else if (target === 'empire') {
+              setStrategyTab('corps');
+              setStrategyOpen(true);
+            } else setSelectedTool('litho_bay');
+          }}
+        />
+      )}
+
+      {/* Dynamic optional Side Contract pills */}
+      {!photoMode && (
+        <ContractPills
+          contracts={state.sideContracts ?? []}
+          colorblindMode={colorblindMode}
+          onAccept={(id) => {
+            const res = acceptContractAction(state, id);
+            if (!res.ok) return;
+            commitState(res.state);
+            sfx.play('click');
+            pushToast('info', 'Side contract accepted — optional, zero penalty to decline.');
+          }}
+          onDecline={(id) => {
+            const res = declineContractAction(state, id);
+            if (!res.ok) return;
+            commitState(res.state);
+            sfx.play('click');
+          }}
+        />
+      )}
+
+      {/* Ambient Flow-State Coach (one high-signal card at a time) */}
+      {!photoMode && (
+        <FlowCoach
+          tip={advisorTip}
+          colorblindMode={colorblindMode}
+          onFocusCamera={(tile) => {
+            sfx.play('click');
+            setFocusTile({ x: tile.x, y: tile.y, seq: Date.now() });
+            setSelectedTile(tile);
+          }}
+          onDirectAction={(tip) => {
+            sfx.play('click');
+            if (tip.recommendedBuild) setSelectedTool(tip.recommendedBuild.type);
+            else if (tip.directAction === 'open_tech') setTechOpen(true);
+            else if (tip.directAction === 'open_sku') {
+              setStrategyTab('silicon');
+              setStrategyOpen(true);
+            } else if (tip.directAction === 'open_empire') {
+              setStrategyTab('corps');
+              setStrategyOpen(true);
+            }
           }}
           onOpenFabipedia={openFabipedia}
         />
@@ -617,6 +780,8 @@ export const App: React.FC = () => {
                 selectedTool={selectedTool}
                 selectedTile={selectedTile}
                 recommendedBuild={advisorTip.recommendedBuild}
+                focusTile={focusTile}
+                accentColorHex={accentColorHex}
                 reducedMotion={reducedMotion}
                 cameraPreset={cameraPreset}
                 qualityPreset={qualityPreset}
@@ -640,7 +805,19 @@ export const App: React.FC = () => {
               selectedTile={selectedTile}
               recommendedBuild={advisorTip.recommendedBuild}
               reducedMotion={reducedMotion}
+              accentColorHex={accentColorHex}
               onTileClick={handleTileClick}
+            />
+          )}
+
+          {/* Quarter-End Score Tally Ribbon (auto-dismiss, click/Skip to instant-skip) */}
+          {!photoMode && (
+            <QuarterTallyBanner
+              tally={state.lastQuarterTally ?? null}
+              visible={tallyVisible && state.status === 'playing'}
+              reducedMotion={reducedMotion}
+              colorblindMode={colorblindMode}
+              onDismiss={() => setTallyVisible(false)}
             />
           )}
 
@@ -868,6 +1045,7 @@ export const App: React.FC = () => {
         <SetupModal
           hasSavedGame={Boolean(loadSaveFromStorage(storage))}
           profile={profile}
+          metaProfile={metaProfile}
           onResumeSaved={() => setShowSetup(false)}
           onStartNew={handleStartNew}
           onOpenFabipedia={openFabipedia}
@@ -1081,12 +1259,42 @@ export const App: React.FC = () => {
         onOpenFabipedia={openFabipedia}
       />
 
-      <FabipediaDrawer
-        open={fabOpen}
-        focusEntryId={fabFocusId}
-        unlockedIds={state.unlockedFabipedia}
-        onClose={() => setFabOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {fabOpen && (
+          <FabipediaDrawer
+            open={fabOpen}
+            focusEntryId={fabFocusId}
+            unlockedIds={state.unlockedFabipedia}
+            masteredQuizIds={metaProfile.masteredQuizIds}
+            colorblindMode={colorblindMode}
+            onMasterQuiz={(entryId) => {
+              const res = recordQuizMastery(metaRef.current, entryId);
+              if (res.alreadyMastered) return;
+              metaRef.current = res.profile;
+              setMetaProfile(res.profile);
+              saveMetaProfileToStorage(storage, res.profile);
+              sfx.play('quiz_correct');
+              pushToast('achievement', `Scholar ★ Quiz mastered · +${res.xpGained} Director XP`);
+            }}
+            onClose={() => setFabOpen(false)}
+          />
+        )}
+        {trophyOpen && (
+          <TrophyVaultModal
+            open={trophyOpen}
+            metaProfile={metaProfile}
+            colorblindMode={colorblindMode}
+            onSelectCosmetics={(patch: { theme?: CleanroomThemeId; emblem?: BannerEmblemId }) => {
+              const next = selectProfileCosmetics(metaRef.current, patch);
+              metaRef.current = next;
+              setMetaProfile(next);
+              saveMetaProfileToStorage(storage, next);
+              sfx.play('click');
+            }}
+            onClose={() => setTrophyOpen(false)}
+          />
+        )}
+      </Suspense>
 
       <AwardsModal
         open={awardsOpen}

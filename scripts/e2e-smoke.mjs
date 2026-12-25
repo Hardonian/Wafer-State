@@ -105,6 +105,15 @@ async function main() {
     await page.getByRole('button', { name: /Launch Act 1/i }).click();
     await page.waitForTimeout(700);
 
+    // M9: Side Contract pill — accept an optional contract and verify it goes active/completed
+    const acceptBtn = page.getByRole('button', { name: /Accept contract/i }).first();
+    await acceptBtn.waitFor({ timeout: 4000 });
+    await acceptBtn.click();
+    await page
+      .locator('[data-contract-status="active"],[data-contract-status="completed"]')
+      .first()
+      .waitFor({ timeout: 4000 });
+
     // Verify Desktop 1440x900 zero horizontal overflow
     const deskOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
@@ -164,6 +173,39 @@ async function main() {
       await page.screenshot({ path: path.join(QA_DIR, '03-desktop-crisis-event.png') });
     }
 
+    // M9: Quarter Tally Ribbon appears after advancing and can be instantly skipped
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const nextBtn = page.getByRole('button', { name: /Next Quarter/i });
+      if (await nextBtn.isEnabled()) await nextBtn.click();
+      await page.waitForTimeout(250);
+      if (await page.getByText(/Story Transmission/i).isVisible()) {
+        await page.locator('.fixed .space-y-2\\.5 button').first().click();
+        await page.waitForTimeout(200);
+      }
+      if (await page.getByText(/SitRep · Q/i).isVisible()) {
+        await page.locator('.fixed .space-y-2\\.5 button').first().click();
+        await page.waitForTimeout(200);
+      }
+      if (await page.getByLabel('Skip Quarter Tally').isVisible()) break;
+    }
+    await page.getByLabel('Skip Quarter Tally').waitFor({ timeout: 4000 });
+    await page.getByLabel('Skip Quarter Tally').dispatchEvent('click');
+    await page.getByLabel('Skip Quarter Tally').waitFor({ state: 'hidden', timeout: 3000 });
+
+    // M9: Trophy Vault modal (lazy-loaded) + 36-badge Medal Cabinet + JSON export
+    await page.getByLabel('Open Trophy Vault').click();
+    await page.getByRole('dialog', { name: /Director Trophy Vault/i }).waitFor({ timeout: 4000 });
+    await page.getByText(/36-Badge Medal Cabinet/i).waitFor({ timeout: 3000 });
+    const [trophyDownload] = await Promise.all([
+      page.waitForEvent('download', { timeout: 4000 }),
+      page.getByLabel('Export Trophy Card JSON').click(),
+    ]);
+    if (!trophyDownload.suggestedFilename().endsWith('.json')) {
+      throw new Error('Trophy Card JSON export did not produce a .json file');
+    }
+    await page.screenshot({ path: path.join(QA_DIR, '06-desktop-trophy-vault.png') });
+    await page.getByLabel('Close Trophy Vault').click();
+
     // 5. Open Settings -> Verify WFS1 Binary Export/Import round-trip AND 1-bit tamper rejection in UI!
     await page.getByTitle(/Save \/ Export \/ Settings/i).click();
     await page.getByRole('button', { name: 'WFS1 Binary', exact: true }).click();
@@ -194,13 +236,34 @@ async function main() {
     // Test Start New -> Expansion Pack Manager & Built-In Example Mod Loader
     await page.getByRole('button', { name: /Start New Campaign/i }).click();
     await page.getByRole('button', { name: /Confirm New/i }).click();
+
+    // M9: Daily Seed launcher card with copyable Challenge Code
+    await page.getByRole('button', { name: /Daily Fab Challenge/i }).first().click();
+    await page.getByLabel('Daily Seed Challenge Launcher').waitFor({ timeout: 3000 });
+    await page.getByLabel('Copy Challenge Code').click();
+    const dailyCode = await page.evaluate(() => navigator.clipboard.readText());
+    if (!dailyCode || !dailyCode.startsWith('WFC1-')) {
+      throw new Error(`Daily Challenge Code copy failed: ${dailyCode}`);
+    }
+    await page.screenshot({ path: path.join(QA_DIR, '07-desktop-daily-seed-launcher.png') });
+
     await page.getByRole('button', { name: /Expansions & JSON Mods/i }).click();
     await page.getByText(/Expansion 1: Frontier Horizons/i).waitFor({ timeout: 3000 });
     await page.getByRole('button', { name: /Load Built-In/i }).click();
     await page.waitForTimeout(500);
 
+    // M9: optional non-blocking Fabipedia Quick Quiz flashcard
+    await page.getByTitle(/Open Fabipedia Encyclopedia/i).click();
+    await page.getByRole('dialog', { name: /Fabipedia Field Codex/i }).waitFor({ timeout: 4000 });
+    await page.getByLabel('Optional Quick Quiz Flashcard').waitFor({ timeout: 3000 });
+    await page.getByRole('button', { name: /molten tin droplets/i }).click();
+    await page.getByText(/Correct!/i).first().waitFor({ timeout: 3000 });
+    await page.getByLabel('Close Fabipedia').click();
+    await page.waitForTimeout(200);
+
     // 6. Chronicle check
     await page.getByLabel('Open Executive Chronicle').click();
+    await page.getByText(/Tension vs\. Mastery Pacing/i).waitFor({ timeout: 3000 });
     await page.getByRole('button', { name: /Copy Seed/i }).click();
     await page.getByLabel('Close Chronicle').click();
 
@@ -215,6 +278,19 @@ async function main() {
     }
     await page.screenshot({ path: path.join(QA_DIR, '05-mobile-390x844.png') });
 
+    // M9: mobile Trophy Vault stacks cleanly with zero overflow
+    await page.getByLabel('Open Trophy Vault').click();
+    await page.getByRole('dialog', { name: /Director Trophy Vault/i }).waitFor({ timeout: 4000 });
+    await page.waitForTimeout(250);
+    const mobileVaultOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    if (mobileVaultOverflow) {
+      throw new Error('Horizontal overflow detected in Trophy Vault at 390x844');
+    }
+    await page.screenshot({ path: path.join(QA_DIR, '08-mobile-trophy-vault-390x844.png') });
+    await page.getByLabel('Close Trophy Vault').click();
+
     if (pageErrors.length > 0) {
       throw new Error(`Uncaught page errors: ${pageErrors.join(' | ')}`);
     }
@@ -223,7 +299,7 @@ async function main() {
     }
 
     console.log(
-      'PASS: Playwright E2E QA succeeded across 1440x900 desktop & 390x844 mobile (0 console/page errors, WFS1 round-trip & tamper rejection verified, 5 screenshots saved in artifacts/qa/).',
+      'PASS: Playwright E2E QA succeeded across 1440x900 desktop & 390x844 mobile (0 console/page errors, WFS1 round-trip & tamper rejection, Milestone 9 Contract pill, Quarter Tally skip, Trophy Vault, Daily Seed launcher & Quick Quiz verified, 8 screenshots saved in artifacts/qa/).',
     );
   } finally {
     await browser.close();
