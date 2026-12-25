@@ -1,5 +1,5 @@
 {
-  "name": "Wafer State — Semiconductor Grand-Strategy Tycoon",
+  "name": "Wafer State: Fab Tycoon",
   "short_name": "Wafer State",
   "description": "Build a 3D semiconductor megafab, master real chip-yield physics, balance water, power, cooling & geopolitics, shrink to 0.7nm Cryo-Quantum, and collect all 92 Fabipedia science cards.",
   "start_url": "./",
@@ -13,6 +13,12 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    },
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

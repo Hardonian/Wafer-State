@@ -73,6 +73,7 @@ import { TechTreeModal } from './ui/TechTreeModal';
 import { TelemetrySidebar } from './ui/TelemetrySidebar';
 import { TileInspector } from './ui/TileInspector';
 import { TopHud } from './ui/TopHud';
+import { WorldMapModal } from './ui/WorldMapModal';
 import { WorldWireBar } from './ui/WorldWireBar';
 import { useGamepadControls } from './ui/useGamepadControls';
 
@@ -131,6 +132,7 @@ export const App: React.FC = () => {
   );
 
   const [techOpen, setTechOpen] = useState(false);
+  const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [strategyOpen, setStrategyOpen] = useState(false);
   const [strategyTab, setStrategyTab] = useState<StrategyTabId>('corps');
   const [chronicleOpen, setChronicleOpen] = useState(false);
@@ -431,6 +433,7 @@ export const App: React.FC = () => {
 
       if (e.key === 'Escape') {
         setTechOpen(false);
+        setWorldMapOpen(false);
         setStrategyOpen(false);
         setChronicleOpen(false);
         setFabOpen(false);
@@ -444,7 +447,7 @@ export const App: React.FC = () => {
 
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!techOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen) {
+        if (!techOpen && !worldMapOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen) {
           handleNextQuarter();
         }
         return;
@@ -452,6 +455,8 @@ export const App: React.FC = () => {
       const lower = e.key.toLowerCase();
       if (lower === 't') {
         setTechOpen((o) => !o);
+      } else if (lower === 'w') {
+        setWorldMapOpen((o) => !o);
       } else if (lower === 'g') {
         setStrategyOpen((o) => !o);
       } else if (lower === 'c') {
@@ -480,21 +485,24 @@ export const App: React.FC = () => {
     saveOpen,
     showSetup,
     state.pendingEvent,
+    state.pendingStoryBeatId,
     strategyOpen,
     techOpen,
     toggleAudio,
+    worldMapOpen,
   ]);
 
   // Steam Deck / standard controller support (sticks/D-pad pan, A advance, B close, X/Y drawers, LB/RB tools)
   useGamepadControls({
     enabled: !showSetup,
     onAdvanceQuarter: () => {
-      if (!state.pendingEvent && !techOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen) {
+      if (!state.pendingEvent && !state.pendingStoryBeatId && !techOpen && !worldMapOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen) {
         handleNextQuarter();
       }
     },
     onCloseOverlay: () => {
       setTechOpen(false);
+      setWorldMapOpen(false);
       setStrategyOpen(false);
       setChronicleOpen(false);
       setFabOpen(false);
@@ -532,6 +540,10 @@ export const App: React.FC = () => {
           audioMuted={audioMuted}
           sidebarOpen={sidebarOpen}
           onSelectNode={handleSelectNode}
+          onOpenWorldMap={() => {
+            sfx.play('click');
+            setWorldMapOpen(true);
+          }}
           onOpenTech={() => {
             sfx.play('click');
             setTechOpen(true);
@@ -868,6 +880,22 @@ export const App: React.FC = () => {
         onClose={() => setTechOpen(false)}
         onResearch={handleResearch}
         onOpenFabipedia={openFabipedia}
+      />
+
+      <WorldMapModal
+        open={worldMapOpen}
+        state={state}
+        onClose={() => setWorldMapOpen(false)}
+        onOpenFabipedia={openFabipedia}
+        onOpenEmpireTab={(tab) => {
+          setStrategyTab(tab);
+          setStrategyOpen(true);
+        }}
+        onSelectTransitLane={(lane) => {
+          commitReevaluated(setTransitLane(state, lane));
+          sfx.play('click');
+          pushToast('info', `Switched global freight corridor to ${lane.replace('_', ' ')}`);
+        }}
       />
 
       <GrandStrategyDrawer

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   BookOpen,
   Calendar,
-  Cpu,
   FileCode2,
   Flame,
   HelpCircle,
@@ -12,6 +11,7 @@ import {
   Sparkles,
   Trophy,
 } from 'lucide-react';
+import { WaferTitleWordmark } from './WaferTitleWordmark';
 import {
   CAMPAIGN_ACTS,
   CHALLENGE_SCENARIOS,
@@ -108,26 +108,15 @@ export const SetupModal: React.FC<SetupModalProps> = ({
       <div className="w-full max-w-4xl max-h-[94dvh] overflow-y-auto rounded-2xl border border-cyan-400/35 bg-[#0b1322] p-4 shadow-[0_24px_80px_rgba(0,0,0,0.8)] sm:p-6">
         {/* Hero Header */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cyan-400/50 bg-gradient-to-br from-cyan-500/25 via-indigo-500/25 to-emerald-500/20 shadow-[0_0_24px_rgba(34,211,238,0.2)]">
-              <Cpu className="h-6 w-6 text-cyan-300" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-extrabold tracking-wider text-white sm:text-2xl">
-                  WAFER STATE
-                </h1>
-                <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tracking-widest text-cyan-300">
-                  3D MEGAFAB EDITION
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-slate-300 sm:text-sm">
-                Build a coupled cleanroom campus, master real Murphy–Poisson yield physics, and reach{' '}
-                <strong className="text-cyan-300">2nm / 1.4nm High-NA</strong> at{' '}
-                <strong className="text-emerald-300">≥75% yield</strong> &amp;{' '}
-                <strong className="text-amber-300">≥35% share</strong> in 40 quarters.
-              </p>
-            </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="sr-only">WAFER STATE</h1>
+            <WaferTitleWordmark variant="hero" />
+            <p className="mt-2 text-xs text-slate-300 sm:text-sm">
+              Build a coupled 3D megafab metropolis, master real Murphy–Poisson yield physics, and reach{' '}
+              <strong className="text-cyan-300">2nm / 1.4nm / 0.7nm Frontier</strong> at{' '}
+              <strong className="text-emerald-300">≥75% yield</strong> &amp;{' '}
+              <strong className="text-amber-300">≥35% global share</strong>.
+            </p>
           </div>
 
           {hasSavedGame && (

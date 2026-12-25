@@ -1,8 +1,16 @@
-const CACHE_NAME = 'wafer-state-rc1-v2';
+const CACHE_NAME = 'wafer-state-rc1-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg'])),
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll([
+        './',
+        './index.html',
+        './manifest.webmanifest',
+        './icon.svg',
+        './apple-touch-icon.png',
+      ]),
+    ),
   );
   self.skipWaiting();
 });

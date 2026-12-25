@@ -13,6 +13,7 @@ const ASSETS_DIR = path.join(DIST_DIR, 'assets');
 const GZIP_BUDGETS_KIB = {
   'sim-engine': 75,
   'game-data': 40,
+  'render-engine': 35,
   index: 65,
   'react-vendor': 90,
   'three-vendor': 165,
@@ -40,6 +41,7 @@ function main() {
     if (file.endsWith('.css')) budgetKey = 'css';
     else if (file.startsWith('sim-engine-')) budgetKey = 'sim-engine';
     else if (file.startsWith('game-data-')) budgetKey = 'game-data';
+    else if (file.startsWith('render-engine-')) budgetKey = 'render-engine';
     else if (file.startsWith('react-vendor-')) budgetKey = 'react-vendor';
     else if (file.startsWith('three-vendor-')) budgetKey = 'three-vendor';
     else if (file.startsWith('index-') && file.endsWith('.js')) budgetKey = 'index';
@@ -59,7 +61,13 @@ function main() {
     }
 
     // Offline-first CDN check on app chunks (ignore vendor license comments in three/react)
-    if (budgetKey === 'index' || budgetKey === 'sim-engine' || budgetKey === 'game-data' || budgetKey === 'css') {
+    if (
+      budgetKey === 'index' ||
+      budgetKey === 'sim-engine' ||
+      budgetKey === 'game-data' ||
+      budgetKey === 'render-engine' ||
+      budgetKey === 'css'
+    ) {
       const text = buf.toString('utf8');
       const externalCdnMatch = text.match(/https?:\/\/(cdn\.|fonts\.googleapis\.|unpkg\.|jsdelivr\.|cdnjs\.)/i);
       if (externalCdnMatch) {

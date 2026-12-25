@@ -3,9 +3,9 @@ import {
   Award,
   BookOpen,
   Building2,
-  Cpu,
   FileBarChart2,
   FlaskConical,
+  Globe2,
   PanelRight,
   Save,
   Volume2,
@@ -17,6 +17,7 @@ import { REGIONS } from '../sim/regions';
 import { TECH_TREE, canResearchTech } from '../sim/techTree';
 import type { GameState, NodeTier } from '../sim/types';
 import { CAMPAIGN_QUARTERS } from '../sim/types';
+import { WaferTitleWordmark } from './WaferTitleWordmark';
 
 interface TopHudProps {
   state: GameState;
@@ -25,6 +26,7 @@ interface TopHudProps {
   audioMuted: boolean;
   sidebarOpen: boolean;
   onSelectNode: (node: NodeTier) => void;
+  onOpenWorldMap: () => void;
   onOpenTech: () => void;
   onOpenStrategy: () => void;
   onOpenChronicle: () => void;
@@ -43,6 +45,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   audioMuted,
   sidebarOpen,
   onSelectNode,
+  onOpenWorldMap,
   onOpenTech,
   onOpenStrategy,
   onOpenChronicle,
@@ -69,25 +72,29 @@ export const TopHud: React.FC<TopHudProps> = ({
       {/* Row 1 on mobile / Left+Right on desktop: Brand + Action Buttons */}
       <div className="flex items-center justify-between gap-2 lg:contents">
         {/* Brand + Quarter */}
-        <div className="flex shrink-0 items-center gap-2 lg:border-r lg:border-slate-700/70 lg:pr-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/50 bg-gradient-to-br from-cyan-500/25 to-violet-500/25">
-            <Cpu className="h-4 w-4 text-cyan-300" />
-          </div>
-          <div className="leading-tight">
-            <div className="text-xs font-extrabold tracking-wider text-white whitespace-nowrap">
-              WAFER STATE
-            </div>
-            <div className="font-mono text-[10px] text-cyan-300 whitespace-nowrap">
-              {state.endlessMode
+        <div className="flex shrink-0 items-center lg:border-r lg:border-slate-700/70 lg:pr-2.5">
+          <WaferTitleWordmark
+            variant="compact"
+            subtitle={`${
+              state.endlessMode
                 ? `∞ Q${state.quarter}`
-                : `Q${Math.min(state.quarter, state.quartersLimit || CAMPAIGN_QUARTERS)}/${state.quartersLimit || CAMPAIGN_QUARTERS}`}{' '}
-              · {region.name.split(' ')[0]}
-            </div>
-          </div>
+                : `Q${Math.min(state.quarter, state.quartersLimit || CAMPAIGN_QUARTERS)}/${state.quartersLimit || CAMPAIGN_QUARTERS}`
+            } · ${region.name.split(' ')[0]}`}
+          />
         </div>
 
         {/* Action Buttons (>=38px friendly height) — right side on desktop via lg:order-3 */}
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto no-scrollbar lg:order-3 lg:ml-auto lg:gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenWorldMap}
+            title="Open Strategic World & Cislunar Atlas (Shortcut: W)"
+            className="flex min-h-[36px] items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-500/15 px-2 text-xs font-bold text-sky-100 transition hover:bg-sky-500/25 lg:min-h-[38px] lg:gap-1.5 lg:px-2.5"
+          >
+            <Globe2 className="h-3.5 w-3.5 text-sky-300" />
+            <span className="hidden sm:inline">World</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenStrategy}
@@ -189,7 +196,7 @@ export const TopHud: React.FC<TopHudProps> = ({
       {/* KPI Strip (cleanly scrollable, never collides with action buttons at any viewport width) */}
       <div className="flex flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 lg:order-2">
         {/* Cash + Emergency Bridge Credit Pill when cash < $45M */}
-        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[74px]">
+        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2 py-1 min-w-[66px]">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Cash</span>
             {state.cashM < 45 && !state.bridgeLoanTaken && onTakeBridgeLoan && (
@@ -221,7 +228,7 @@ export const TopHud: React.FC<TopHudProps> = ({
         </div>
 
         {/* Active Process Node Selector */}
-        <div className="flex shrink-0 flex-col rounded-lg border border-violet-400/35 bg-slate-900/80 px-2 py-1 min-w-[78px]">
+        <div className="flex shrink-0 flex-col rounded-lg border border-violet-400/35 bg-slate-900/80 px-1.5 py-1 min-w-[66px]">
           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Node</span>
           <select
             aria-label="Active Process Node"
@@ -244,7 +251,7 @@ export const TopHud: React.FC<TopHudProps> = ({
           onClick={() => onOpenFabipedia('tech_murphy_yield')}
           aria-label={`Wafer Yield ${y.yieldPct.toFixed(1)} percent`}
           title="Click to learn Murphy-Poisson Yield Physics"
-          className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 text-left transition hover:border-emerald-400/50 min-w-[68px]"
+          className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2 py-1 text-left transition hover:border-emerald-400/50 min-w-[60px]"
         >
           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
             {t(locale, 'hud.yield')}
@@ -265,7 +272,7 @@ export const TopHud: React.FC<TopHudProps> = ({
         </button>
 
         {/* Market Share */}
-        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[68px]">
+        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2 py-1 min-w-[58px]">
           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Share</span>
           <span className="font-mono text-xs font-extrabold text-cyan-300 tabular-nums">
             {state.marketShare.toFixed(1)}%
@@ -274,9 +281,9 @@ export const TopHud: React.FC<TopHudProps> = ({
         </div>
 
         {/* Power / UPW / Cooling compact gauges */}
-        <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
+        <div className="hidden shrink-0 items-center gap-1 lg:flex">
           <div
-            className={`flex flex-col rounded-lg border px-2 py-1 min-w-[74px] ${
+            className={`flex flex-col rounded-lg border px-1.5 py-1 min-w-[64px] ${
               powerOk
                 ? 'border-slate-700/60 bg-slate-900/70'
                 : 'border-rose-500/60 bg-rose-950/50'
@@ -290,13 +297,13 @@ export const TopHud: React.FC<TopHudProps> = ({
           </div>
 
           <div
-            className={`flex flex-col rounded-lg border px-2 py-1 min-w-[74px] ${
+            className={`flex flex-col rounded-lg border px-1.5 py-1 min-w-[64px] ${
               upwOk
                 ? 'border-slate-700/60 bg-slate-900/70'
                 : 'border-rose-500/60 bg-rose-950/50'
             }`}
           >
-            <span className="text-[9px] font-bold uppercase text-slate-400">UPW Water</span>
+            <span className="text-[9px] font-bold uppercase text-slate-400">UPW</span>
             <span className={`font-mono text-[11px] font-bold ${upwOk ? 'text-cyan-200' : 'text-rose-300'}`}>
               {Math.round(r.upwDemandML)}/{Math.round(r.upwSupplyML)}ML
             </span>
@@ -304,13 +311,13 @@ export const TopHud: React.FC<TopHudProps> = ({
           </div>
 
           <div
-            className={`flex flex-col rounded-lg border px-2 py-1 min-w-[70px] ${
+            className={`flex flex-col rounded-lg border px-1.5 py-1 min-w-[58px] ${
               coolOk
                 ? 'border-slate-700/60 bg-slate-900/70'
                 : 'border-amber-500/60 bg-amber-950/50'
             }`}
           >
-            <span className="text-[9px] font-bold uppercase text-slate-400">Cooling</span>
+            <span className="text-[9px] font-bold uppercase text-slate-400">Cool</span>
             <span className={`font-mono text-[11px] font-bold ${coolOk ? 'text-sky-200' : 'text-amber-300'}`}>
               {Math.round(r.thermalLoad)}/{Math.round(r.coolingCapacity)}
             </span>
@@ -323,7 +330,7 @@ export const TopHud: React.FC<TopHudProps> = ({
           type="button"
           onClick={() => onOpenFabipedia('m7_brinkmanship_thresholds')}
           title="Brinkmanship Thresholds: 25 Watchlist · 45 Tariffs · 70 Sanction Lock · 90 Redline · 100 Embargo"
-          className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 text-left transition hover:border-rose-400/50 min-w-[94px]"
+          className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2 py-1 text-left transition hover:border-rose-400/50 min-w-[78px]"
         >
           <div className="flex items-center justify-between text-[9px] font-bold uppercase text-slate-400">
             <span>Tension</span>
@@ -368,7 +375,7 @@ export const TopHud: React.FC<TopHudProps> = ({
         </button>
 
         {/* R&D */}
-        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2.5 py-1 min-w-[66px]">
+        <div className="flex shrink-0 flex-col rounded-lg border border-slate-700/60 bg-slate-900/75 px-2 py-1 min-w-[54px]">
           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">R&amp;D</span>
           <span className="font-mono text-xs font-extrabold text-indigo-300 tabular-nums">
             {Math.floor(state.rdPoints)}

@@ -732,18 +732,324 @@ export function createIridescentWaferTexture(): THREE.CanvasTexture | null {
 }
 
 /**
- * Builds distinct procedural 3D perimeter environment landmarks per Founding/Frontier Region
- * (Lunar Earthrise + Crater Rims, Alpine Snow Peaks, Desert Solar Mesas, Boreal Aurora, Harbor Pylons).
+ * Generates an offline procedural lit skyscraper facade window texture for the surrounding SimCity metropolis.
+ * Safe no-op (returns null) in headless Node test environments.
+ */
+export function createCityWindowTexture(
+  accentHex = '#38bdf8',
+  warmHex = '#fde68a',
+): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Deep architectural steel-glass base
+  ctx.fillStyle = '#0c1628';
+  ctx.fillRect(0, 0, 128, 256);
+
+  // Subtle vertical curtain-wall mullions
+  ctx.fillStyle = '#16243d';
+  for (let x = 0; x < 128; x += 16) {
+    ctx.fillRect(x, 0, 2, 256);
+  }
+
+  // Deterministic lit office/residential window matrix
+  for (let row = 0; row < 28; row++) {
+    const y = 6 + row * 9;
+    const isBand = row % 7 === 0;
+    for (let col = 0; col < 8; col++) {
+      const x = 4 + col * 16;
+      const hash = (row * 37 + col * 17) % 19;
+      if (isBand || hash < 8) {
+        ctx.fillStyle = hash % 3 === 0 ? warmHex : accentHex;
+        ctx.globalAlpha = isBand ? 0.72 : 0.42 + (hash % 4) * 0.14;
+        ctx.fillRect(x, y, 10, 5);
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(x, y, 10, 5);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const LOOP_HALF_X = 12.1;
+const LOOP_HALF_Z = 9.7;
+
+/**
+ * Evaluates a point and heading along the rectangular perimeter ring surrounding the 8x6 megafab.
+ * Used identically by the elevated Maglev Express viaduct, commuter avenue traffic, and train cars.
+ */
+export function samplePerimeterLoop(
+  tNorm: number,
+  expand = 0,
+  y = 0,
+): { pos: THREE.Vector3; rotY: number } {
+  const hx = LOOP_HALF_X + expand;
+  const hz = LOOP_HALF_Z + expand;
+  const segX = hx * 2;
+  const segZ = hz * 2;
+  const perim = (segX + segZ) * 2;
+  const d = (((tNorm % 1) + 1) % 1) * perim;
+
+  if (d < segX) {
+    return { pos: new THREE.Vector3(-hx + d, y, -hz), rotY: Math.PI / 2 };
+  }
+  if (d < segX + segZ) {
+    return { pos: new THREE.Vector3(hx, y, -hz + (d - segX)), rotY: 0 };
+  }
+  if (d < segX * 2 + segZ) {
+    return { pos: new THREE.Vector3(hx - (d - segX - segZ), y, hz), rotY: -Math.PI / 2 };
+  }
+  return { pos: new THREE.Vector3(-hx, y, hz - (d - segX * 2 - segZ)), rotY: Math.PI };
+}
+
+/**
+ * Adds a SimCity-style illuminated perimeter ring avenue + elevated Maglev Express viaduct around the campus.
+ */
+function addPerimeterTransitRing(
+  group: THREE.Group,
+  accentHex: number,
+  isLunar: boolean,
+): void {
+  const roadMat = makeMat(isLunar ? 0x202736 : 0x111927, { roughness: 0.82, metalness: 0.18 });
+  const laneGlowMat = new THREE.MeshBasicMaterial({
+    color: isLunar ? 0xa78bfa : 0xfbbf24,
+    transparent: true,
+    opacity: 0.45,
+  });
+  const railMat = makeMat(0x64748b, { metalness: 0.78, roughness: 0.25 });
+  const magGlowMat = new THREE.MeshBasicMaterial({
+    color: accentHex,
+    transparent: true,
+    opacity: 0.85,
+  });
+
+  const hx = LOOP_HALF_X;
+  const hz = LOOP_HALF_Z;
+  const roadW = 1.65;
+
+  // 4 Perimeter Ring Avenue segments
+  const roadNS = [
+    { x: 0, z: -hz, w: hx * 2 + roadW, d: roadW },
+    { x: 0, z: hz, w: hx * 2 + roadW, d: roadW },
+    { x: -hx, z: 0, w: roadW, d: hz * 2 - roadW },
+    { x: hx, z: 0, w: roadW, d: hz * 2 - roadW },
+  ];
+  for (const seg of roadNS) {
+    const road = new THREE.Mesh(new THREE.BoxGeometry(seg.w, 0.12, seg.d), roadMat);
+    road.position.set(seg.x, -0.71, seg.z);
+    road.receiveShadow = true;
+    group.add(road);
+
+    // Center glowing median line
+    const line = new THREE.Mesh(
+      new THREE.BoxGeometry(seg.w > seg.d ? seg.w - 0.6 : 0.08, 0.03, seg.d > seg.w ? seg.d - 0.6 : 0.08),
+      laneGlowMat,
+    );
+    line.position.set(seg.x, -0.64, seg.z);
+    group.add(line);
+  }
+
+  // Elevated Maglev Express Viaduct Loop (slightly outside the boulevard at expand = +1.35)
+  const mx = hx + 1.35;
+  const mz = hz + 1.35;
+  const trackY = 0.72;
+  const magSegs = [
+    { x: 0, z: -mz, w: mx * 2 + 0.55, d: 0.48 },
+    { x: 0, z: mz, w: mx * 2 + 0.55, d: 0.48 },
+    { x: -mx, z: 0, w: 0.48, d: mz * 2 - 0.48 },
+    { x: mx, z: 0, w: 0.48, d: mz * 2 - 0.48 },
+  ];
+  for (const seg of magSegs) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(seg.w, 0.2, seg.d), railMat);
+    beam.position.set(seg.x, trackY, seg.z);
+    group.add(beam);
+
+    const railGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(seg.w > seg.d ? seg.w : 0.14, 0.07, seg.d > seg.w ? seg.d : 0.14),
+      magGlowMat,
+    );
+    railGlow.position.set(seg.x, trackY + 0.12, seg.z);
+    group.add(railGlow);
+  }
+
+  // Viaduct support piers + streetlamp beacons along loop
+  const pierGeom = new THREE.CylinderGeometry(0.14, 0.2, 1.5, 8);
+  const lampGeom = new THREE.SphereGeometry(0.11, 6, 6);
+  const lampMat = new THREE.MeshBasicMaterial({ color: accentHex });
+  for (let i = 0; i < 20; i++) {
+    const { pos } = samplePerimeterLoop(i / 20, 1.35, 0);
+    const pier = new THREE.Mesh(pierGeom, railMat);
+    pier.position.set(pos.x, -0.05, pos.z);
+    group.add(pier);
+
+    if (i % 2 === 0) {
+      const lamp = new THREE.Mesh(lampGeom, lampMat);
+      lamp.position.set(pos.x * 0.91, 0.2, pos.z * 0.91);
+      group.add(lamp);
+    }
+  }
+}
+
+/**
+ * Populates a deterministic SimCity-style high-rise skyline ring framing the megafab without
+ * blocking the central 8x6 grid.
+ */
+function addSkylineDistrict(
+  group: THREE.Group,
+  opts: {
+    towerCount: number;
+    baseColor: number;
+    accentHex: string;
+    warmHex: string;
+    beaconColor: number;
+    minHeight: number;
+    maxHeight: number;
+    seedOffset: number;
+  },
+): void {
+  const winTex = createCityWindowTexture(opts.accentHex, opts.warmHex);
+  const towerMat = new THREE.MeshStandardMaterial({
+    color: opts.baseColor,
+    ...(winTex ? { map: winTex, emissiveMap: winTex } : {}),
+    emissive: new THREE.Color(opts.accentHex),
+    emissiveIntensity: 0.42,
+    metalness: 0.62,
+    roughness: 0.28,
+  });
+  const roofMat = makeMat(0x1e293b, { metalness: 0.7, roughness: 0.35 });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: opts.beaconColor });
+
+  for (let i = 0; i < opts.towerCount; i++) {
+    const t = (i + 0.35) / opts.towerCount;
+    const ang = t * Math.PI * 2 + opts.seedOffset;
+    const hSeed = ((i * 73 + 19) % 100) / 100;
+    const wSeed = ((i * 41 + 7) % 100) / 100;
+    const ringBand = i % 3;
+    const rx = 16.4 + ringBand * 3.1 + wSeed * 1.4;
+    const rz = 13.8 + ringBand * 2.9 + hSeed * 1.4;
+    const px = Math.cos(ang) * rx;
+    const pz = Math.sin(ang) * rz;
+
+    // Keep front-south sightline slightly lower so isometric camera stays crisp & unobstructed
+    const frontAtten = pz > 11 && Math.abs(px) < 10 ? 0.56 : 1.0;
+    const h = (opts.minHeight + hSeed * (opts.maxHeight - opts.minHeight)) * frontAtten;
+    const w = 1.15 + wSeed * 1.45;
+    const d = 1.15 + ((i * 29) % 100) / 100 * 1.35;
+
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMat);
+    tower.position.set(px, h / 2 - 0.78, pz);
+    group.add(tower);
+
+    // Architectural stepped penthouse + glowing crown spire on taller skyscrapers
+    if (h > 4.2) {
+      const capH = 0.55 + wSeed * 0.45;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.68, capH, d * 0.68), roofMat);
+      cap.position.set(px, h - 0.78 + capH / 2, pz);
+      group.add(cap);
+
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.74, 0.09, d * 0.74),
+        beaconMat,
+      );
+      trim.position.set(px, h - 0.78 + capH, pz);
+      group.add(trim);
+
+      if (i % 3 === 0) {
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.07, 1.3, 6), beaconMat);
+        spire.position.set(px, h - 0.78 + capH + 0.65, pz);
+        group.add(spire);
+      }
+    }
+  }
+}
+
+/**
+ * Builds distinct procedural 3D SimCity Metropolis cityscapes & perimeter landmarks per Region:
+ * - Pacific Island: Neon Harbor Metropolis, skyscrapers, cargo cranes & coastal promenade
+ * - Desert Subsidy: Sunbelt Solar Arcology skyline, photovoltaic arrays & sandstone mesas
+ * - Northern Hydro: Nordic Eco-Metropolis, hydro spillway towers & dual Boreal Aurora
+ * - Atlantic Corridor: Indigo/Gold Financial Skyline & illuminated diplomatic domes
+ * - Alpine Quantum: Cryo-University Pavilion City ringed by 14 snow-capped Alpine peaks
+ * - Lunar Ridge: Pressurized Geodesic Colony Domes, electromagnetic Mass Driver, craters & Earthrise
  */
 export function createRegionLandmarks3D(regionId: RegionId): THREE.Group {
   const group = new THREE.Group();
 
   if (regionId === 'lunar-ridge') {
-    // Crater rim arches + lunar solar ridge panels
+    addPerimeterTransitRing(group, 0xc084fc, true);
+
+    // Pressurized geodesic colony habitat domes + glowing sky-tunnels around the lunar base
+    const domeGlassMat = makeMat(0xc4b5fd, {
+      metalness: 0.22,
+      roughness: 0.14,
+      emissive: 0x6366f1,
+      emissiveIntensity: 0.38,
+      transparent: true,
+      opacity: 0.58,
+    });
+    const habCoreMat = makeMat(0xfde68a, {
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.15,
+    });
+    const alloyMat = makeMat(0x475569, { metalness: 0.78, roughness: 0.28 });
+
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + 0.18;
+      const distX = 16.5 + (i % 3) * 2.5;
+      const distZ = 14.2 + (i % 3) * 2.2;
+      const dx = Math.cos(ang) * distX;
+      const dz = Math.sin(ang) * distZ;
+      const r = 1.25 + (i % 3) * 0.45;
+
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.14, 0.32, 12), alloyMat);
+      base.position.set(dx, -0.62, dz);
+      group.add(base);
+
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+        domeGlassMat,
+      );
+      dome.position.set(dx, -0.46, dz);
+      group.add(dome);
+
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.42, r * 0.48, r * 0.52, 8), habCoreMat);
+      core.position.set(dx, -0.46 + r * 0.25, dz);
+      group.add(core);
+    }
+
+    // Electromagnetic Mass Driver orbital launch rail pointing toward space
+    const railGroup = new THREE.Group();
+    railGroup.position.set(17.5, -0.2, -13.5);
+    railGroup.rotation.y = -Math.PI * 0.22;
+    railGroup.rotation.z = 0.28;
+    const railBody = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.4, 0.7), alloyMat);
+    const railCoilMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    railGroup.add(railBody);
+    for (let k = -4; k <= 4; k++) {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 8, 16), railCoilMat);
+      coil.rotation.y = Math.PI / 2;
+      coil.position.x = k * 1.2;
+      railGroup.add(coil);
+    }
+    group.add(railGroup);
+
+    // Crater rim arches + lunar ridge rocks
     const rockMat = makeMat(0x2a3142, { roughness: 0.92, metalness: 0.12 });
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * Math.PI * 2 + 0.25;
-      const dist = 21 + (i % 3) * 3.5;
+      const dist = 24 + (i % 3) * 3.5;
       const rim = new THREE.Mesh(
         new THREE.TorusGeometry(2.6 + (i % 2) * 1.4, 0.55, 8, 18, Math.PI * 1.4),
         rockMat,
@@ -753,51 +1059,78 @@ export function createRegionLandmarks3D(regionId: RegionId): THREE.Group {
       rim.position.set(Math.cos(ang) * dist, -0.7, Math.sin(ang) * dist);
       group.add(rim);
     }
-    // Glowing Blue-Marble Earthrise sphere floating low on the cislunar horizon (fog: false!)
+
+    // Glowing Blue-Marble Earthrise sphere floating cleanly above the cislunar horizon (fog: false!)
     const earthGroup = new THREE.Group();
-    earthGroup.position.set(-18, 12.5, -34);
+    earthGroup.position.set(-14, 7.6, -26);
     const earth = new THREE.Mesh(
-      new THREE.SphereGeometry(4.6, 28, 22),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, fog: false }),
+      new THREE.SphereGeometry(4.2, 28, 22),
+      new THREE.MeshBasicMaterial({ color: 0x2563eb, fog: false }),
+    );
+    const earthLand = new THREE.Mesh(
+      new THREE.SphereGeometry(4.26, 16, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.32,
+        wireframe: true,
+        fog: false,
+      }),
     );
     const earthCloud = new THREE.Mesh(
-      new THREE.SphereGeometry(4.78, 24, 18),
+      new THREE.SphereGeometry(4.4, 24, 18),
       new THREE.MeshBasicMaterial({
         color: 0xe0f2fe,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.25,
         wireframe: true,
         fog: false,
       }),
     );
     const earthHalo = new THREE.Mesh(
-      new THREE.RingGeometry(4.9, 6.4, 36),
+      new THREE.RingGeometry(4.5, 5.9, 36),
       new THREE.MeshBasicMaterial({
-        color: 0x60a5fa,
+        color: 0x38bdf8,
         transparent: true,
-        opacity: 0.26,
+        opacity: 0.34,
         side: THREE.DoubleSide,
         fog: false,
       }),
     );
     earthHalo.lookAt(0, 0, 0);
-    earthGroup.add(earth, earthCloud, earthHalo);
+    earthGroup.add(earth, earthLand, earthCloud, earthHalo);
     group.add(earthGroup);
     return group;
   }
 
   if (regionId === 'alpine-quantum') {
+    addPerimeterTransitRing(group, 0x38bdf8, false);
+    addSkylineDistrict(group, {
+      towerCount: 22,
+      baseColor: 0x1e3a5f,
+      accentHex: '#7dd3fc',
+      warmHex: '#fef08a',
+      beaconColor: 0x38bdf8,
+      minHeight: 1.8,
+      maxHeight: 5.4,
+      seedOffset: 0.4,
+    });
     // Snow-capped faceted crystalline Alpine peaks ringing the backdrop
     const peakMat = makeMat(0x1e3a5f, { roughness: 0.72, metalness: 0.2 });
-    const snowMat = makeMat(0xe0f2fe, { roughness: 0.4, metalness: 0.1, emissive: 0x38bdf8, emissiveIntensity: 0.16 });
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2;
-      const dist = 23 + (i % 3) * 3.2;
-      const h = 4.5 + (i % 4) * 1.9;
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(3.2 + (i % 2), h, 5), peakMat);
+    const snowMat = makeMat(0xe0f2fe, {
+      roughness: 0.4,
+      metalness: 0.1,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.16,
+    });
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2;
+      const dist = 25 + (i % 3) * 3.2;
+      const h = 5.2 + (i % 4) * 2.1;
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(3.5 + (i % 2), h, 5), peakMat);
       peak.position.set(Math.cos(ang) * dist, h / 2 - 1.5, Math.sin(ang) * dist);
       group.add(peak);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.3, h * 0.36, 5), snowMat);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.45, h * 0.36, 5), snowMat);
       cap.position.set(Math.cos(ang) * dist, h * 0.82 - 1.5, Math.sin(ang) * dist);
       group.add(cap);
     }
@@ -805,56 +1138,125 @@ export function createRegionLandmarks3D(regionId: RegionId): THREE.Group {
   }
 
   if (regionId === 'desert-subsidy') {
+    addPerimeterTransitRing(group, 0xf59e0b, false);
+    addSkylineDistrict(group, {
+      towerCount: 26,
+      baseColor: 0x3b2c20,
+      accentHex: '#fbbf24',
+      warmHex: '#fed7aa',
+      beaconColor: 0xf59e0b,
+      minHeight: 2.0,
+      maxHeight: 6.4,
+      seedOffset: 0.15,
+    });
     // Sandstone mesas + perimeter solar farm banks
     const mesaMat = makeMat(0x6b4226, { roughness: 0.88, metalness: 0.08 });
-    const solarMat = makeMat(0x1d4ed8, { roughness: 0.18, metalness: 0.8, emissive: 0x2563eb, emissiveIntensity: 0.32 });
+    const solarMat = makeMat(0x1d4ed8, {
+      roughness: 0.18,
+      metalness: 0.8,
+      emissive: 0x2563eb,
+      emissiveIntensity: 0.35,
+    });
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * Math.PI * 2 + 0.4;
-      const dist = 22 + (i % 2) * 4;
-      const mesa = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 4.2, 2.8 + (i % 3), 6), mesaMat);
-      mesa.position.set(Math.cos(ang) * dist, 0.1, Math.sin(ang) * dist);
+      const dist = 25 + (i % 2) * 4;
+      const mesa = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 4.4, 3.2 + (i % 3), 6), mesaMat);
+      mesa.position.set(Math.cos(ang) * dist, 0.2, Math.sin(ang) * dist);
       group.add(mesa);
     }
-    for (let i = -3; i <= 3; i++) {
+    for (let i = -4; i <= 4; i++) {
       const panel = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 1.1), solarMat);
       panel.rotation.x = 0.38;
-      panel.position.set(i * 2.5, -0.35, -11.2);
+      panel.position.set(i * 2.4, -0.35, -14.4);
       group.add(panel);
     }
     return group;
   }
 
   if (regionId === 'northern-hydro') {
-    // Glacial aurora ribbon high on the northern backdrop
-    const aurora = new THREE.Mesh(
-      new THREE.TorusGeometry(28, 1.3, 8, 48, Math.PI * 0.85),
-      new THREE.MeshBasicMaterial({
-        color: 0x34d399,
-        transparent: true,
-        opacity: 0.22,
-        fog: false,
-      }),
-    );
-    aurora.position.set(0, 11.5, -12);
-    aurora.rotation.x = Math.PI * 0.42;
-    aurora.rotation.z = Math.PI * 0.6;
-    group.add(aurora);
+    addPerimeterTransitRing(group, 0x34d399, false);
+    addSkylineDistrict(group, {
+      towerCount: 24,
+      baseColor: 0x162d47,
+      accentHex: '#34d399',
+      warmHex: '#fde68a',
+      beaconColor: 0x34d399,
+      minHeight: 1.9,
+      maxHeight: 5.8,
+      seedOffset: 0.65,
+    });
+    // Dual-band glacial Boreal Aurora ribbons high on the northern backdrop
+    for (const [col, yOff, rOff] of [
+      [0x34d399, 11.5, 28],
+      [0x38bdf8, 13.0, 26],
+    ] as const) {
+      const aurora = new THREE.Mesh(
+        new THREE.TorusGeometry(rOff, 1.25, 8, 48, Math.PI * 0.85),
+        new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.22,
+          fog: false,
+        }),
+      );
+      aurora.position.set(0, yOff, -12);
+      aurora.rotation.x = Math.PI * 0.42;
+      aurora.rotation.z = Math.PI * 0.6;
+      group.add(aurora);
+    }
     return group;
   }
 
-  // Pacific Island Hub & Atlantic Corridor: perimeter glowing harbor / transit beacons
-  const beaconColor = regionId === 'atlantic-corridor' ? 0x818cf8 : 0x22d3ee;
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(18.5, 19.2, 48),
+  if (regionId === 'atlantic-corridor') {
+    addPerimeterTransitRing(group, 0x818cf8, false);
+    addSkylineDistrict(group, {
+      towerCount: 30,
+      baseColor: 0x1d2744,
+      accentHex: '#818cf8',
+      warmHex: '#fde68a',
+      beaconColor: 0xa5b4fc,
+      minHeight: 2.2,
+      maxHeight: 7.4,
+      seedOffset: 0.3,
+    });
+    return group;
+  }
+
+  // Pacific Island Hub (Flagship Neon Coastal Harbor Metropolis!)
+  addPerimeterTransitRing(group, 0x22d3ee, false);
+  addSkylineDistrict(group, {
+    towerCount: 32,
+    baseColor: 0x13283d,
+    accentHex: '#22d3ee',
+    warmHex: '#fde68a',
+    beaconColor: 0x22d3ee,
+    minHeight: 2.2,
+    maxHeight: 7.8,
+    seedOffset: 0.08,
+  });
+
+  // Coastal container port cranes & luminous waterfront promenade ring
+  const craneMat = makeMat(0xf59e0b, { metalness: 0.65, roughness: 0.35 });
+  for (let i = 0; i < 3; i++) {
+    const cx = -15.5 + i * 3.2;
+    const cz = 14.5;
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.8, 0.28), craneMat);
+    leg.position.set(cx, 0.62, cz);
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 3.0), craneMat);
+    boom.position.set(cx, 1.95, cz + 0.6);
+    group.add(leg, boom);
+  }
+  const harborRing = new THREE.Mesh(
+    new THREE.RingGeometry(23.5, 24.3, 56),
     new THREE.MeshBasicMaterial({
-      color: beaconColor,
+      color: 0x22d3ee,
       transparent: true,
       opacity: 0.24,
       side: THREE.DoubleSide,
     }),
   );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = -0.72;
-  group.add(ring);
+  harborRing.rotation.x = -Math.PI / 2;
+  harborRing.position.y = -0.74;
+  group.add(harborRing);
   return group;
 }

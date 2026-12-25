@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRegionLandmarks3D } from '../../render/fabScene3D';
+import { createRegionLandmarks3D, samplePerimeterLoop } from '../../render/fabScene3D';
 import { disposeObject3D } from '../../render3d/Campus3D';
 import {
   ALL_REGION_LIST,
@@ -139,12 +139,20 @@ describe('Milestone 10: Red-Team Exploit Hardening, Physics Guards & 3D Landmark
     expect(tip.id).toBe('upw_deficit');
     expect(getGuidedOnboardingStep(act5).done).toBe(true);
 
-    // Every region builds valid procedural 3D landmarks and disposes 100% cleanly
+    // Every region builds rich SimCity 3D cityscape + transit landmarks and disposes 100% cleanly
     for (const reg of ALL_REGION_LIST) {
       const lm = createRegionLandmarks3D(reg.id);
       const disp = disposeObject3D(lm);
-      expect(disp.geometries).toBeGreaterThanOrEqual(1);
-      expect(disp.materials).toBeGreaterThanOrEqual(1);
+      expect(disp.geometries).toBeGreaterThanOrEqual(40);
+      expect(disp.materials).toBeGreaterThanOrEqual(40);
+    }
+
+    // Perimeter loop sampling produces finite closed coordinates for highway traffic & Maglev
+    for (let i = 0; i <= 10; i++) {
+      const pt = samplePerimeterLoop(i / 10, 1.35, 1.0);
+      expect(Number.isFinite(pt.pos.x)).toBe(true);
+      expect(Number.isFinite(pt.pos.z)).toBe(true);
+      expect(Number.isFinite(pt.rotY)).toBe(true);
     }
   });
 });

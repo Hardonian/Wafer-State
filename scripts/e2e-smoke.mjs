@@ -119,6 +119,14 @@ async function main() {
     await page.getByText(/1904 B/i).waitFor({ timeout: 4000 });
     await page.screenshot({ path: path.join(QA_DIR, '01-desktop-campus-1440x900.png') });
 
+    // 2b. Open Civilization-style Global Silicon Atlas & Cislunar World Map ('W' shortcut) & cycle lenses
+    await page.keyboard.press('w');
+    await page.getByText(/GLOBAL SILICON ATLAS/i).waitFor({ timeout: 4000 });
+    await page.getByRole('button', { name: /Trade Routes/i }).click();
+    await page.getByRole('button', { name: /Tension Heat/i }).click();
+    await page.getByRole('button', { name: /Rival Empires/i }).click();
+    await page.getByLabel('Close World Map').click();
+
     // 3. Open Silicon & SKUs -> verify Bottleneck Inspector + $18M SKU tape-out
     await page.getByRole('button', { name: /Empire/i }).click();
     await page.getByRole('button', { name: /Silicon & SKUs/i }).click();

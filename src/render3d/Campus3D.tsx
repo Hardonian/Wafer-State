@@ -21,6 +21,7 @@ import {
   getPadBonusColor,
   getRegionLightingTheme,
   gridToWorld,
+  samplePerimeterLoop,
 } from './fabScene3D';
 
 export type CameraPreset = 'iso' | 'cinematic' | 'top';
@@ -199,6 +200,10 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     rig: AnimatedRig;
     chillerPositions: THREE.Vector3[];
     flowInstanced: THREE.InstancedMesh | null;
+    trafficInstanced: THREE.InstancedMesh | null;
+    trafficCars: { t: number; speed: number; laneOffset: number; dir: 1 | -1 }[];
+    maglevCars: THREE.Group[];
+    maglevT: number;
     flowParticles: {
       pipe: ConduitPipe;
       t: number;
@@ -509,8 +514,49 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     const shockwavesGroup = new THREE.Group();
     const freightGroup = new THREE.Group();
     const ghostGroup = new THREE.Group();
+    const cityMotionGroup = new THREE.Group();
+
+    // SimCity Perimeter Commuter Traffic (28 vehicles batched into 1 InstancedMesh draw call!)
+    const carGeom = new THREE.BoxGeometry(0.24, 0.14, 0.52);
+    const carMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const trafficInstanced = new THREE.InstancedMesh(carGeom, carMat, 28);
+    const trafficCars: { t: number; speed: number; laneOffset: number; dir: 1 | -1 }[] = [];
+    const tmpCarCol = new THREE.Color();
+    for (let i = 0; i < 28; i++) {
+      const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+      trafficCars.push({
+        t: (i / 28 + (i % 3) * 0.013) % 1,
+        speed: 0.028 + (i % 5) * 0.004,
+        laneOffset: dir === 1 ? -0.36 : 0.36,
+        dir,
+      });
+      tmpCarCol.setHex(dir === 1 ? (i % 4 === 0 ? 0x67e8f9 : 0xfef08a) : 0xfb7185);
+      trafficInstanced.setColorAt(i, tmpCarCol);
+    }
+    if (trafficInstanced.instanceColor) trafficInstanced.instanceColor.needsUpdate = true;
+    cityMotionGroup.add(trafficInstanced);
+
+    // 3-Car Articulated Cyan Maglev Express Train gliding around the elevated viaduct
+    const maglevCars: THREE.Group[] = [];
+    const magBodyMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.72,
+      roughness: 0.2,
+    });
+    const magGlowMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    for (let c = 0; c < 3; c++) {
+      const car = new THREE.Group();
+      const shell = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 1.35), magBodyMat);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.08, 1.25), magGlowMat);
+      strip.position.y = 0.02;
+      car.add(shell, strip);
+      cityMotionGroup.add(car);
+      maglevCars.push(car);
+    }
+
     scene.add(
       landmarksGroup,
+      cityMotionGroup,
       conduitsGroup,
       buildingsGroup,
       flowGroup,
@@ -554,6 +600,10 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       rig,
       chillerPositions: [],
       flowInstanced: null,
+      trafficInstanced,
+      trafficCars,
+      maglevCars,
+      maglevT: 0.12,
       flowParticles: [],
       freightPulse: null,
       sparks: [],
@@ -878,6 +928,33 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       if (ctx3.freightPulse) {
         ctx3.freightPulse.t = (ctx3.freightPulse.t + dt * 0.26 * motionScale) % 1;
         ctx3.freightPulse.mesh.position.copy(ctx3.freightPulse.curve.getPoint(ctx3.freightPulse.t));
+      }
+
+      // Animate SimCity perimeter commuter traffic (single InstancedMesh) + 3-car Maglev Express
+      if (ctx3.trafficInstanced && ctx3.trafficCars.length > 0) {
+        const carDummy = new THREE.Object3D();
+        for (let i = 0; i < ctx3.trafficCars.length; i++) {
+          const car = ctx3.trafficCars[i]!;
+          car.t = (car.t + dt * car.speed * car.dir * motionScale + 1) % 1;
+          const pt = samplePerimeterLoop(car.t, car.laneOffset, -0.58);
+          carDummy.position.copy(pt.pos);
+          carDummy.rotation.set(0, pt.rotY + (car.dir === -1 ? Math.PI : 0), 0);
+          carDummy.scale.setScalar(1);
+          carDummy.updateMatrix();
+          ctx3.trafficInstanced.setMatrixAt(i, carDummy.matrix);
+        }
+        ctx3.trafficInstanced.instanceMatrix.needsUpdate = true;
+      }
+
+      if (ctx3.maglevCars.length > 0) {
+        ctx3.maglevT = (ctx3.maglevT + dt * 0.052 * motionScale) % 1;
+        for (let c = 0; c < ctx3.maglevCars.length; c++) {
+          const segT = (ctx3.maglevT - c * 0.018 + 1) % 1;
+          const pt = samplePerimeterLoop(segT, 1.35, 1.0);
+          const carMesh = ctx3.maglevCars[c]!;
+          carMesh.position.copy(pt.pos);
+          carMesh.rotation.set(0, pt.rotY, 0);
+        }
       }
 
       // Rising steam puffs from Cryo-Thermal Chillers (Mega Fans)

@@ -20,6 +20,7 @@ export default defineConfig({
           }
           if (id.includes('/src/data/')) return 'game-data';
           if (id.includes('/src/sim/')) return 'sim-engine';
+          if (id.includes('/src/render/') || id.includes('/src/render3d/')) return 'render-engine';
           return undefined;
         },
       },

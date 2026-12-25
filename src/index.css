@@ -46,13 +46,25 @@ textarea:focus-visible,
 .glass-panel {
   background: var(--panel-glass);
   border: 1px solid var(--border-subtle);
+  -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
+}
+
+/* Bespoke Offline Geometric Display Typography Utility */
+.font-display-wafer {
+  font-family: "Bahnschrift", "Eurostile", "Orbitron", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  background: linear-gradient(180deg, #ffffff 0%, #bae6fd 58%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.25));
 }
 
 /* High-Contrast Accessibility Panel Mode */
 .high-contrast .glass-panel {
   background: #04070f;
   border-color: rgba(125, 211, 252, 0.78);
+  -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
@@ -61,7 +73,6 @@ textarea:focus-visible,
 }
 .no-scrollbar {
   -ms-overflow-style: none;
-  scrollbar-width: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
