@@ -1050,6 +1050,288 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     didYouKnow:
       'Real wafer fabrication equipment uses CRC checksums on every SECS/GEM factory telemetry packet so electrical noise inside a cleanroom can never corrupt a lithography exposure recipe.',
   },
+
+  // ==================== EXPANSION 1: FRONTIER HORIZONS ENTRIES (20 -> 92 TOTAL) ====================
+  {
+    id: 'exp1_silicon_photonics',
+    tab: 'tech',
+    title: 'Silicon Photonics Waveguides',
+    nickname: 'Light-Speed Wires on a Chip',
+    analogy:
+      'Swap congested city highways full of hot copper wires for microscopic glass tunnels carrying beams of laser light at near-zero heat.',
+    howItWorks:
+      'Silicon photonics etches hair-thin optical waveguides directly into silicon-on-insulator wafers, routing infrared light pulses between chips at terabits per second with far lower resistance loss than copper.',
+    gameRule:
+      'Unlocking Silicon Photonics Waveguides opens the 1.0nm Photonic Angstrom node, boosts 3D packaging throughput +20%, and cuts baseline defect density.',
+    didYouKnow:
+      'Standard infrared telecommunications lasers (1310 nm and 1550 nm) pass straight through crystalline silicon as if it were clear glass!',
+  },
+  {
+    id: 'exp1_copackaged_optics',
+    tab: 'tech',
+    title: 'Co-Packaged Optical Switches',
+    nickname: 'Terabit Laser Fabric',
+    analogy:
+      'Instead of mailing letters to a post office across town, every compute die plugs fiber-optic laser links right into its own doorstep.',
+    howItWorks:
+      'Co-packaged optics (CPO) mounts optical transceiver engines millimeters from AI switch and GPU silicon on the same substrate, slashing datacenter interconnect wattage by up to 50%.',
+    gameRule:
+      'Unlocks the high-margin Photonic Optical AI Fabric SKU class and adds +14% campus power headroom plus +10% global market share appeal.',
+    didYouKnow:
+      'At 200+ gigabits per lane, copper traces lose signal integrity after just a few inches—making co-packaged light essential for million-chip AI clusters.',
+  },
+  {
+    id: 'exp1_optical_interposers',
+    tab: 'silicon_supply',
+    title: 'Optical Silicon Interposers',
+    nickname: 'Fiber-Optic Motherboards',
+    analogy:
+      'A glowing glass chessboard underneath chiplet tiles where pieces whisper to each other using color-coded flashes of light.',
+    howItWorks:
+      'Optical interposers integrate micrometer-scale ring modulators and grating couplers beneath stacked chiplets, demanding sub-micron thermal and vibration stabilization to keep laser paths aligned.',
+    gameRule:
+      'Keep active metrology and piezo alignment funded during Act IV to avoid optical waveguide drift penalties.',
+    didYouKnow:
+      'Wavelength-division multiplexing lets a single microscopic silicon waveguide carry 16 or more separate laser colors simultaneously without interference.',
+  },
+  {
+    id: 'exp1_photonic_clusters',
+    tab: 'silicon_supply',
+    title: 'Terabit Optical AI Clusters',
+    nickname: 'Warehouse-Scale Light Brains',
+    analogy:
+      'Connecting ten thousand brains so fast that they behave like one seamless super-mind rather than waiting on slow phone lines.',
+    howItWorks:
+      'Optical circuit switches dynamically rewire rack-to-rack topology in microseconds, eliminating electronic switch hops and maximizing GPU utilization across massive training jobs.',
+    gameRule:
+      'Pairing Photonic Optical Switches with 1.0nm nodes commands top margins during AI Infrastructure Surge macro phases.',
+    didYouKnow:
+      'In large AI training runs, interconnect stalls can leave expensive compute cores idle 30–40% of the time—which is why networking silicon rivals compute silicon in value.',
+  },
+  {
+    id: 'exp1_angstrom_litho',
+    tab: 'tech',
+    title: 'Sub-1nm Angstrom Lithography',
+    nickname: 'Carving Atoms with Light',
+    analogy:
+      'Drawing a blueprint where every single wall is only five to ten atoms thick—close enough that electrons try to teleport straight through.',
+    howItWorks:
+      'Below 1.4nm, foundries stack complementary vertical transistors (CFETs), wrap atom-thin 2D channel materials, and rely on High-NA EUV multi-patterning plus backside power rails to curb quantum tunneling leakage.',
+    gameRule:
+      'Both 1.0nm Photonic and 0.7nm Cryo-Quantum nodes qualify for Campaign Victory and earn the highest per-wafer revenue multipliers in the game.',
+    didYouKnow:
+      'One angstrom (0.1 nm) is roughly the diameter of a single hydrogen atom; silicon atoms in a crystal lattice sit just 2.35 angstroms apart.',
+  },
+  {
+    id: 'exp1_dilution_cryo',
+    tab: 'tech',
+    title: 'Dilution Cryo-Fridge Loops',
+    nickname: 'Colder Than Deep Space',
+    analogy:
+      'An inverted golden chandelier nested inside vacuum cans that pumps exotic helium isotopes to chill chips 100 times colder than outer space.',
+    howItWorks:
+      'Closed-loop Helium-3 / Helium-4 dilution refrigerators cool quantum stages down to ~15 milli-Kelvin (0.015 K), suppressing thermal vibrations that scramble delicate quantum states.',
+    gameRule:
+      'Researching Dilution Cryo-Fridge Loops unlocks the pinnacle 0.7nm Cryo-Quantum node and expands campus cooling capacity by +45%.',
+    didYouKnow:
+      'Outer space sits at a balmy 2.7 Kelvin from the cosmic microwave background—making working quantum dilution fridges among the coldest places in the known universe.',
+  },
+  {
+    id: 'exp1_quantum_qubits',
+    tab: 'tech',
+    title: 'Superconducting & Spin Qubits',
+    nickname: 'Quantum Co-Processors',
+    analogy:
+      'Classical bits are light switches (0 or 1); qubits are spinning compass needles pointing across a sphere of probabilities until measured.',
+    howItWorks:
+      'Fabricating superconducting Josephson junctions or silicon spin qubits inside a cleanroom requires ultra-pure isotopically enriched Silicon-28 wafers so magnetic impurities do not decohere quantum states.',
+    gameRule:
+      'Unlocks the Cryo-Quantum Hybrid Core hardware class—the highest-margin silicon SKU in Wafer State—with +14% global market share ceiling.',
+    didYouKnow:
+      'Natural silicon contains ~4.7% Silicon-29 isotopes whose nuclear spin creates tiny magnetic noise; quantum fabs purify wafers to 99.995% Silicon-28.',
+  },
+  {
+    id: 'exp1_quantum_error_correction',
+    tab: 'tech',
+    title: 'Quantum Error Correction (QEC)',
+    nickname: 'Fault-Tolerant Qubit Teams',
+    analogy:
+      'Like spelling out a radio message using five scouts together so even if static garbles one scout, the squad still delivers the exact word.',
+    howItWorks:
+      'Surface-code error correction bundles dozens or hundreds of physical qubits alongside high-speed classical decoders to detect bit-flip and phase-flip errors continuously without collapsing the logical answer.',
+    gameRule:
+      'Strong cleanroom metrology and Cryo-Quantum R&D keep effective defect density low enough to harvest profitable logical qubit cores.',
+    didYouKnow:
+      'Real-time quantum error decoders must process syndrome measurements in under a single microsecond—requiring ultra-low-latency silicon logic right next to the cryostat.',
+  },
+  {
+    id: 'exp1_cryo_cmos',
+    tab: 'silicon_supply',
+    title: 'Cryo-CMOS Control Silicon',
+    nickname: '4-Kelvin Control Chips',
+    analogy:
+      'Instead of running ten thousand bulky cables down into a freezer, you move a frost-proof mini-computer right inside the chiller door.',
+    howItWorks:
+      'Standard transistors shift threshold voltage at cryogenic temperatures; Cryo-CMOS tunes doping profiles so classical control and post-quantum encryption logic runs reliably at 4 Kelvin inside the cryostat.',
+    gameRule:
+      'Post-Quantum Cryptography events and Helvetia Cryo partnerships reward foundries that invest early in cryogenic thermal engineering.',
+    didYouKnow:
+      'At 4 Kelvin, copper wire resistance drops dramatically and transistor switching becomes steeper—opening intriguing cryogenic supercomputing regimes.',
+  },
+  {
+    id: 'exp1_neuromorphic_spiking',
+    tab: 'tech',
+    title: 'Neuromorphic Spiking Arrays',
+    nickname: 'Brain-Inspired Edge Silicon',
+    analogy:
+      'Instead of ticking a loud metronome billions of times a second even when nothing happens, neurons stay silent until something moves.',
+    howItWorks:
+      'Neuromorphic chips colocate memory and spiking neuron circuits asynchronously, firing tiny electrical pulses only on sensor change—delivering robotics perception at milliwatt power budgets.',
+    gameRule:
+      'Unlocks the Neuromorphic Robotics Brain SKU class and lifts both campus R&D speed (+16%) and engineer mastery (+8).',
+    didYouKnow:
+      'The human brain runs continuous vision, speech, balance, and reasoning on roughly 20 watts—less electricity than a single modern desktop monitor.',
+  },
+  {
+    id: 'exp1_event_vision',
+    tab: 'silicon_supply',
+    title: 'Event-Based Robotics Vision',
+    nickname: 'Blink-Free Robot Eyes',
+    analogy:
+      'A regular camera films 60 blurry photos every second; an event camera only pings the exact pixels that just moved, in microseconds.',
+    howItWorks:
+      'Pairing neuromorphic spiking processors with event-based optical sensors lets drones and factory arms dodge obstacles and catch objects with sub-millisecond latency and minimal battery drain.',
+    gameRule:
+      'Shipping certified Neuromorphic SKUs shields you from robotics fleet recalls and opens surging autonomous edge contracts.',
+    didYouKnow:
+      'Event cameras suffer virtually zero motion blur even when tracking a spinning propeller blade or high-speed robotic welding arm.',
+  },
+  {
+    id: 'exp1_autonomous_fab_bots',
+    tab: 'buildings',
+    title: 'Autonomous Cleanroom Robotics',
+    nickname: 'Zero-Human Lights-Out Bays',
+    analogy:
+      'Humans shed millions of microscopic skin flakes every hour—replacing cleanroom foot traffic with gliding overhead robots keeps air pristine.',
+    howItWorks:
+      'Automated Material Handling Systems (AMHS) suspend rail-guided FOUP shuttles from cleanroom ceilings and pair them with mobile maintenance robots, running 24/7 "lights-out" fabs with zero human dust.',
+    gameRule:
+      'Researching Autonomous Cleanroom Robotics adds +14 Cleanroom score, trims particle defect density -12%, and cuts future build costs -12%.',
+    didYouKnow:
+      'A single modern megafab can run over 1,000 ceiling-mounted wafer transport vehicles traveling tens of thousands of kilometers per day without a single collision.',
+  },
+  {
+    id: 'exp1_lunar_regolith',
+    tab: 'silicon_supply',
+    title: 'Lunar Regolith Silicon Refining',
+    nickname: 'Moon-Dust Wafer Ingots',
+    analogy:
+      'Moon dust is already roughly one-fifth silicon bound to oxygen—roast it with solar mirrors and you harvest crystal-grade silicon plus breathable oxygen.',
+    howItWorks:
+      'Molten-regolith electrolysis splits lunar silicate soil into pure oxygen gas and metallurgical silicon, which vacuum zone-refining purifies toward solar and semiconductor wafer grades without Earth launch mass.',
+    gameRule:
+      'Lunar Regolith Refining cuts supply-shock penalties by 40%, boosts closed-loop UPW recycling +24%, and reduces geopolitical tension drift.',
+    didYouKnow:
+      'Silica (SiO₂) makes up over 40% of typical lunar highland and mare regolith by weight—making the Moon an abundant natural silicon quarry.',
+  },
+  {
+    id: 'exp1_vacuum_deposition',
+    tab: 'tech',
+    title: 'Hard-Vacuum Space Deposition',
+    nickname: 'Nature’s Ultimate Cleanroom',
+    analogy:
+      'On Earth you spend billions pumping air out of giant steel chambers; on the Moon you simply open a hatch into trillion-times-cleaner vacuum.',
+    howItWorks:
+      'Molecular Beam Epitaxy (MBE) and extreme-ultraviolet optics require ultra-high vacuum so gas molecules never scatter atoms or light—a condition available naturally across the lunar surface.',
+    gameRule:
+      'Unlocks the Cislunar Vacuum Compute Tile hardware class and slashes effective defect density by -18% across advanced nodes.',
+    didYouKnow:
+      'Ultra-high vacuum wakes trailing behind orbiting spacecraft can be orders of magnitude emptier than the best terrestrial laboratory vacuum chambers.',
+  },
+  {
+    id: 'exp1_solar_flare_shielding',
+    tab: 'events',
+    title: 'Solar-Flare Magnetic & Regolith Shielding',
+    nickname: 'Storm Shelters for Space Fabs',
+    analogy:
+      'Burying your moon cleanroom beneath two meters of packed lunar soil works like a stone storm cellar against sun-blast radiation.',
+    howItWorks:
+      'Coronal mass ejections flood cislunar space with energetic protons that flip memory bits and degrade lithography resists; sintered regolith domes and active superconducting shields absorb lethal particle fluxes.',
+    gameRule:
+      'Hold a $30M reserve on Lunar Helium Ridge so you can activate magnetic storm vaults cleanly during X-Class Solar Flare events.',
+    didYouKnow:
+      'A few meters of compacted lunar regolith blocks both extreme +120 °C / -170 °C surface temperature swings and hazardous solar proton storms.',
+  },
+  {
+    id: 'exp1_cislunar_treaty',
+    tab: 'events',
+    title: 'Cislunar Resource & Orbital Trade Law',
+    nickname: 'Rules of the High Frontier',
+    analogy:
+      'Just like maritime law governs international sea lanes and deep-ocean cables, cislunar compacts decide who shares prime lunar solar peaks.',
+    howItWorks:
+      'Because only a handful of lunar polar "peaks of eternal light" receive near-continuous sunlight and sit near shadowed ice craters, diplomatic treaties govern safety zones, spectrum coordination, and mineral extraction.',
+    gameRule:
+      'Balancing open scientific relay pledges against private foundry claims in Act V determines whether orbital tension stays calm or sparks sanctions.',
+    didYouKnow:
+      'Lunar polar rims near Shackleton Crater receive sunlight over 80–90% of the year while neighboring crater floors stay permanently frozen at 40 Kelvin.',
+  },
+  {
+    id: 'exp1_zero_g_wafer_handling',
+    tab: 'buildings',
+    title: 'Low-Gravity Wafer Transport',
+    nickname: 'Feather-Light Silicon Handling',
+    analogy:
+      'In one-sixth Earth gravity, huge 450mm wafers barely sag under their own weight—preventing microscopic warp during nanometer printing.',
+    howItWorks:
+      'On Earth, gravitational bow limits how large silicon wafers can grow before robots bend them; lunar 0.16g gravity dramatically cuts mechanical wafer sag and thermal convection turbulence.',
+    gameRule:
+      'Foundries operating on Lunar Helium Ridge enjoy a permanent -22% baseline defect advantage once closed-loop UPW reclamation is established.',
+    didYouKnow:
+      'Earth fabs standardized on 300mm (12-inch) wafers decades ago partly because heavier 450mm silicon discs demanded massive re-engineering of robotic handling and vibration isolation.',
+  },
+  {
+    id: 'exp1_alpine_quantum',
+    tab: 'regions',
+    title: 'Alpine Quantum Valley',
+    nickname: 'Glacial Cryo-Physics Enclave',
+    analogy:
+      'A high-altitude Swiss-style precision research valley where ice-cold mountain water chills quantum fridges and top physicists bike to the cleanroom.',
+    howItWorks:
+      'Combining glacial hydroelectricity, cold ambient thermal sinks, low seismic drift, and dense photonics/quantum university clusters makes Alpine valleys premier hubs for sub-1nm R&D despite steep tunneling costs.',
+    gameRule:
+      'Alpine Quantum Valley grants +28% cooling, +16% R&D speed, -10% defects, and calm +0.55/qtr tension—balanced by +14% build cost and +6% upkeep.',
+    didYouKnow:
+      'High-altitude alpine research institutes pioneered some of the earliest low-temperature superconductivity and precision optical metrology instruments in history.',
+  },
+  {
+    id: 'exp1_lunar_ridge',
+    tab: 'regions',
+    title: 'Lunar Helium Ridge',
+    nickname: 'The Cislunar Vacuum Frontier',
+    analogy:
+      'A sunlit mountaintop above a shadowed crater of water ice—endless solar panels, perfect vacuum, and zero airborne dust, if you guard every drop of water.',
+    howItWorks:
+      'Perpetual ridge illumination powers continuous vacuum deposition and zone refining, while nearby polar cold traps supply scarce ice that must be purified and recycled through ultra-tight closed loops.',
+    gameRule:
+      'Lunar Helium Ridge slashes baseline defects by -22% with +24% solar power and +15% R&D, offset by -26% UPW yield and +16% build costs.',
+    didYouKnow:
+      'Because the Moon has virtually no atmosphere, mirrors and solar concentrators never weather from wind, rain, or dust storms—though electrostatic lunar dust clings tightly to equipment.',
+  },
+  {
+    id: 'exp1_multi_era_econ',
+    tab: 'regions',
+    title: 'Post-Moore Multi-Era Silicon Economics',
+    nickname: 'Beyond Simple Shrinking',
+    analogy:
+      'When making bricks smaller stops being enough, master builders invent laser bridges, freezing super-rooms, brain-like bricks, and factories in space.',
+    howItWorks:
+      'Modern semiconductor progress no longer relies solely on shrinking planar transistors—value now compounds across 3D chiplets, co-packaged photonics, neuromorphic specialization, cryo-quantum accelerators, and off-world vacuum manufacturing.',
+    gameRule:
+      'Toggle Expansion Packs in Setup → Expansions & Mods to play Core 28nm–1.4nm campaigns or unlock the full Frontier Horizons era through 0.7nm Cryo-Quantum.',
+    didYouKnow:
+      'Economists describe the post-Moore era as "More than Moore": pairing heterogeneous optical, analog, quantum, and neuromorphic dies inside a single package rather than forcing one process to do everything.',
+  },
 ];
 
 export const FABIPEDIA_BY_ID: Record<string, FabipediaEntry> = Object.fromEntries(

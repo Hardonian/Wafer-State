@@ -8,9 +8,10 @@ import {
   formatShareableSeed,
   getDailyChallengeSpec,
 } from './challenges';
-import { createInitialCharacters, stepCharactersQuarter } from './characters';
+import { createFrontierCharacters, createInitialCharacters, stepCharactersQuarter } from './characters';
 import { captureChronicleSnapshot } from './chronicle';
 import {
+  createFrontierCorps,
   createInitialCorps,
   getOwnedCorpBonuses,
   stepCorporationsQuarter,
@@ -22,6 +23,7 @@ import {
   getConditionalEventChoice,
   getCrisisCounterHint,
 } from './events';
+import { DEFAULT_ENABLED_EXPANSIONS, isExpansionEnabled } from './expansions';
 import {
   SHARED_KERNEL_BUFFER,
   evaluatePackedCampusKernel,
@@ -41,11 +43,13 @@ import { REGIONS } from './regions';
 import { stepRivalAIQuarter } from './rivalAI';
 import { evaluateScenarioProgress } from './scenarios';
 import {
+  createFrontierScientists,
   createInitialScientists,
   getScientistAggregates,
   stepScientistsQuarter,
 } from './scientists';
 import { createStarterSkus, evaluateSkuPortfolio } from './skus';
+import { STORY_BEAT_BY_ID, findTriggeredStoryBeat } from './storyBeats';
 import {
   createInitialSupplyChain,
   evaluateSupplyChainModifiers,
@@ -520,12 +524,13 @@ function buildStarterGrid(regionId: RegionId): { grid: GridTile[][]; nextSeq: nu
   setPad(5, 2, 'geothermal_cool');
   setPad(1, 4, 'aquifer');
   setPad(6, 3, 'grid_trunk');
-  if (regionId === 'northern-hydro') {
+  if (regionId === 'northern-hydro' || regionId === 'alpine-quantum') {
     setPad(5, 3, 'aquifer');
     setPad(5, 1, 'geothermal_cool');
-  } else if (regionId === 'desert-subsidy') {
+  } else if (regionId === 'desert-subsidy' || regionId === 'lunar-ridge') {
     setPad(2, 1, 'grid_trunk');
     setPad(6, 1, 'grid_trunk');
+    if (regionId === 'lunar-ridge') setPad(3, 1, 'clean_foundation');
   } else if (regionId === 'pacific-island') {
     setPad(3, 1, 'clean_foundation');
   } else {
@@ -570,6 +575,7 @@ export interface CreateGameOptions {
   dailyDate?: Date;
   scenarioId?: CampaignOrScenarioId;
   modPack?: CustomModPack | null;
+  enabledExpansions?: readonly string[];
   persistentFabipedia?: readonly string[];
   persistentAchievements?: readonly string[];
 }
@@ -619,6 +625,16 @@ export function createInitialState(options: CreateGameOptions): GameState {
   if (scenarioSpec?.startingOverrides.macroPhase) {
     macro.phase = scenarioSpec.startingOverrides.macroPhase;
   }
+
+  const enabledExpansions = options.enabledExpansions
+    ? Array.from(new Set(['core_v1', ...options.enabledExpansions]))
+    : [...DEFAULT_ENABLED_EXPANSIONS];
+  const frontierOn = isExpansionEnabled(enabledExpansions, 'exp1_frontier_horizons');
+  const isFrontierContext =
+    resolvedRegionId === 'alpine-quantum' ||
+    resolvedRegionId === 'lunar-ridge' ||
+    scenarioSpec?.expansionId === 'exp1_frontier_horizons';
+  const includeFrontierRoster = frontierOn && (isFrontierContext || Boolean(options.enabledExpansions));
 
   const starterFabipedia = Array.from(
     new Set([
@@ -731,7 +747,9 @@ export function createInitialState(options: CreateGameOptions): GameState {
     buildingsConstructed: 0,
 
     // Milestone 3: Corps, Espionage, M&A, Defense & Space
-    corps: createInitialCorps(),
+    corps: includeFrontierRoster
+      ? [...createInitialCorps(), ...createFrontierCorps()]
+      : createInitialCorps(),
     corpDeals: [],
     incomingTakeoverBid: null,
     suspicion: 0,
@@ -744,8 +762,12 @@ export function createInitialState(options: CreateGameOptions): GameState {
     activeWeather: 'clear',
 
     // Milestone 4: People, Scientists, SKUs, Supply Chain, Logistics & Backroom
-    characters: createInitialCharacters(),
-    scientists: createInitialScientists(),
+    characters: includeFrontierRoster
+      ? [...createInitialCharacters(), ...createFrontierCharacters()]
+      : createInitialCharacters(),
+    scientists: includeFrontierRoster
+      ? [...createInitialScientists(), ...createFrontierScientists()]
+      : createInitialScientists(),
     skus: createStarterSkus(0.22),
     supplyChain: createInitialSupplyChain(),
     supplyBottlenecks: [],
@@ -767,6 +789,12 @@ export function createInitialState(options: CreateGameOptions): GameState {
     bridgeLoanTaken: false,
     bridgeLoanQuartersLeft: 0,
     lastTickMs: 0,
+
+    // Milestone 9: Expansion Packs & Branching Narrative Story Beats
+    enabledExpansions,
+    storyFlags: [],
+    seenStoryBeatIds: [],
+    pendingStoryBeatId: null,
   };
 
   const evaluated = evaluateCampus(baseState);
@@ -1217,9 +1245,16 @@ function maybeDrawEvent(state: GameState): { eventId: string | null; nextRngStat
   }
 
   const recentSet = new Set(state.eventHistory.slice(-4));
-  const candidates = GAME_EVENTS.filter(
-    (e) => e.minQuarter <= state.quarter && !recentSet.has(e.id),
-  );
+  const frontierPoolEnabled =
+    isExpansionEnabled(state.enabledExpansions, 'exp1_frontier_horizons') &&
+    (state.corps.length > 11 ||
+      state.regionId === 'alpine-quantum' ||
+      state.regionId === 'lunar-ridge');
+  const candidates = GAME_EVENTS.filter((e) => {
+    if (e.minQuarter > state.quarter || recentSet.has(e.id)) return false;
+    if (!frontierPoolEnabled && e.fabipediaId.startsWith('exp1_')) return false;
+    return true;
+  });
   if (candidates.length === 0) return { eventId: null, nextRngState: rng };
 
   const totalWeight = candidates.reduce(
@@ -1504,6 +1539,10 @@ export function advanceQuarter(state: GameState): GameState {
 
   // Don't pop a new event if the campaign just ended
   const finalPendingEvent = nextStatus === 'playing' ? postDraft.pendingEvent : null;
+  const triggeredStoryBeat =
+    nextStatus === 'playing' && !finalPendingEvent
+      ? findTriggeredStoryBeat({ ...postDraft, status: nextStatus })
+      : null;
 
   const headline =
     nextStatus === 'won'
@@ -1537,6 +1576,7 @@ export function advanceQuarter(state: GameState): GameState {
     lowestCashM: Math.min(state.lowestCashM, nextCashM),
     status: nextStatus,
     pendingEvent: finalPendingEvent,
+    pendingStoryBeatId: triggeredStoryBeat ? triggeredStoryBeat.id : state.pendingStoryBeatId,
     grid: evalNext.updatedGrid,
     resources: evalNext.resources,
     yieldBreakdown: evalNext.yieldBreakdown,
@@ -1574,12 +1614,60 @@ export function advanceMultipleQuarters(
   let advanced = 0;
   const steps = Math.max(1, Math.min(12, Math.floor(count)));
   for (let i = 0; i < steps; i++) {
-    if (current.status !== 'playing' || current.pendingEvent) break;
+    if (current.status !== 'playing' || current.pendingEvent || current.pendingStoryBeatId) break;
     current = advanceQuarter(current);
     advanced++;
-    if (current.status !== 'playing' || current.pendingEvent) break;
+    if (current.status !== 'playing' || current.pendingEvent || current.pendingStoryBeatId) break;
   }
   return { state: current, quartersAdvanced: advanced };
+}
+
+export function resolveStoryBeat(
+  state: GameState,
+  choiceIndex: 0 | 1,
+): { state: GameState; ok: boolean; message: string } {
+  if (!state.pendingStoryBeatId) return { state, ok: false, message: 'No active story transmission.' };
+  const beat = STORY_BEAT_BY_ID[state.pendingStoryBeatId];
+  if (!beat) return { state: { ...state, pendingStoryBeatId: null }, ok: false, message: 'Unknown story beat.' };
+  const ch = beat.choices[choiceIndex];
+  if (!ch) return { state, ok: false, message: 'Invalid story choice.' };
+
+  const fab = addUnique(state.unlockedFabipedia, [beat.fabipediaId]);
+  const draft: GameState = {
+    ...state,
+    cashM: Number((state.cashM + (ch.cashDeltaM ?? 0)).toFixed(1)),
+    rdPoints: Number((state.rdPoints + (ch.rdDelta ?? 0)).toFixed(1)),
+    tension: Number(clamp(state.tension + (ch.tensionDelta ?? 0), 0, 100).toFixed(1)),
+    marketShare: Number(clamp(state.marketShare + (ch.marketShareDelta ?? 0), 1, 95).toFixed(1)),
+    auditHeat: Number(clamp(state.auditHeat + (ch.auditHeatDelta ?? 0), 0, 100).toFixed(1)),
+    storyFlags: Array.from(new Set([...state.storyFlags, ch.setsFlag])),
+    seenStoryBeatIds: Array.from(new Set([...state.seenStoryBeatIds, beat.id])),
+    pendingStoryBeatId: null,
+    unlockedFabipedia: fab.next,
+    recentFabipediaUnlocks: fab.added,
+    visualCues: [
+      {
+        id: `cue_story_${state.quarter}_${ch.id}`,
+        x: 2,
+        y: 2,
+        text: ch.effectText.split(',')[0] ?? 'Story Decision!',
+        tone: 'info',
+        quarter: state.quarter,
+      },
+    ],
+  };
+
+  const ev = evaluateCampus(draft);
+  return {
+    ok: true,
+    message: `${beat.speakerName}: "${ch.label}" locked in (${ch.effectText}).`,
+    state: {
+      ...draft,
+      grid: ev.updatedGrid,
+      resources: ev.resources,
+      yieldBreakdown: ev.yieldBreakdown,
+    },
+  };
 }
 
 export function enableEndlessMode(state: GameState): GameState {
@@ -1645,12 +1733,16 @@ export function advanceUntilAlert(
   let stopReason = `Simulated ${maxQuarters} quarters`;
 
   for (let i = 0; i < maxQuarters; i++) {
-    if (cur.status !== 'playing' || cur.pendingEvent) break;
+    if (cur.status !== 'playing' || cur.pendingEvent || cur.pendingStoryBeatId) break;
     const prevTechReady = cur.rdPoints;
     cur = advanceQuarter(cur);
     ran++;
     if (cur.status !== 'playing') {
       stopReason = 'Campaign ended';
+      break;
+    }
+    if (cur.pendingStoryBeatId) {
+      stopReason = 'Story Transmission incoming';
       break;
     }
     if (cur.pendingEvent) {
