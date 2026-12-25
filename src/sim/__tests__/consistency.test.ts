@@ -7,16 +7,23 @@ import {
   TECH_TREE,
   VICTORY_TARGET,
   type GameState,
+  acceptContractAction,
+  applyContractEvalResult,
+  computeDieBinning,
   computeEndQuarterForecast,
   createInitialState,
+  demolishBuilding,
+  evaluateCampus,
+  evaluateSideContracts,
+  evaluateSkuBottleneckAndPress,
+  evaluateSkuPortfolio,
   getBuildingDemolishRefundM,
+  launchNewSku,
   placeBuilding,
   previewBuildPlacement,
   previewEventChoiceDeltas,
   resolveEvent,
   takeEmergencyBridgeLoan,
-  demolishBuilding,
-  evaluateCampus,
 } from '../index';
 
 const SOURCE_FILES: Record<string, string> = Object.fromEntries(
@@ -137,6 +144,109 @@ describe('Single-source-of-truth consistency', () => {
     }
     // Known pre-existing dead link must be fixed, not tolerated
     expect(dead).toEqual([]);
+  });
+
+  it('Bottleneck Inspector TDP/yield/throttling/Press scores equal exact values used by quarter sales', () => {
+    const s = { ...createInitialState({ regionId: 'pacific-island', seed: 41 }), cashM: 400 };
+    const bin = computeDieBinning(s.yieldBreakdown.effectiveDefectDensity, 520, 'interposer_2_5d');
+    const preview = evaluateSkuBottleneckAndPress({
+      computeClass: 'datacenter_gpu',
+      nodeTier: s.activeNode,
+      tdpWatts: 420,
+      clockBoostPct: 12,
+      layout: 'interposer_2_5d',
+      memoryTier: 'hbm3e_class',
+      msrpMultiplier: 1.05,
+      flagshipPct: bin.flagshipPct,
+      hasCryoCoolingTech: s.unlockedTechs.includes('cryo_cooling'),
+      hasThermalScientist: false,
+      hasCompilerScientist: false,
+      unlockedTechCount: s.unlockedTechs.length,
+    });
+    const launched = launchNewSku(s, {
+      computeClass: 'datacenter_gpu',
+      dieAreaMm2: 520,
+      tdpWatts: 420,
+      clockBoostPct: 12,
+      layout: 'interposer_2_5d',
+      memoryTier: 'hbm3e_class',
+      msrpMultiplier: 1.05,
+    });
+    expect(launched.ok).toBe(true);
+    expect(launched.pressReview).toEqual(preview);
+
+    const quarterSales = evaluateSkuPortfolio(
+      launched.state.skus,
+      launched.state.yieldBreakdown.effectiveDefectDensity,
+      Math.max(10, launched.state.resources.shippedUnits),
+      launched.state.quarter,
+      1.0,
+      true,
+      {
+        hasCryoCoolingTech: launched.state.unlockedTechs.includes('cryo_cooling'),
+        hasThermalScientist: false,
+        hasCompilerScientist: false,
+        unlockedTechCount: launched.state.unlockedTechs.length,
+        tension: launched.state.tension,
+        auditHeat: launched.state.auditHeat,
+        defenseTier: launched.state.defenseTier,
+        hasSpaceTech: launched.state.unlockedTechs.includes('space_leo_sat'),
+      },
+    );
+    const liveSku = quarterSales.updatedSkus[0]!;
+    expect(liveSku.pressReview).toEqual(preview);
+    expect(liveSku.binSplit).toEqual(bin);
+  });
+
+  it('Contract targets and rewards match HUD pills and exact credited Cash/R&D/Tension/Share', () => {
+    const s = { ...createInitialState({ regionId: 'pacific-island', seed: 43 }), cashM: 400 };
+    const offer = s.sideContracts![0]!;
+    const acc = acceptContractAction(s, offer.id);
+    expect(acc.ok).toBe(true);
+    const active = acc.state.sideContracts!.find((c) => c.id === offer.id)!;
+    // Reward pill text must contain the exact cash/R&D reward amount
+    if (active.reward.cashM) {
+      expect(active.rewardText).toContain(`$${active.reward.cashM}M`);
+    }
+    if (active.reward.rdPoints) {
+      expect(active.rewardText).toContain(`+${active.reward.rdPoints} R&D`);
+    }
+    // Simulate completion of a cleanroom_standard contract and verify exact credited deltas
+    const syntheticContract = {
+      ...active,
+      kind: 'cleanroom_standard' as const,
+      target: 50,
+      thresholdValue: 50,
+      reward: { cashM: 32, rdPoints: 25, tensionDelta: -5, marketShareDelta: 1.5 },
+      rewardText: '+$32M, +25 R&D, -5 Tension, +1.5% Share',
+    };
+    const primed: GameState = {
+      ...acc.state,
+      tension: 40,
+      sideContracts: [syntheticContract],
+      resources: { ...acc.state.resources, cleanroomScore: 80 },
+    };
+    const ev = evaluateSideContracts(primed, { quarterTick: true });
+    expect(ev.completedNow.length).toBe(1);
+    const settled = applyContractEvalResult(primed, ev, 0);
+    expect(Number((settled.cashM - primed.cashM).toFixed(1))).toBeCloseTo(32, 1);
+    expect(Number((settled.rdPoints - primed.rdPoints).toFixed(1))).toBeCloseTo(25, 1);
+    expect(Number((settled.tension - primed.tension).toFixed(1))).toBeCloseTo(-5, 1);
+    expect(Number((settled.marketShare - primed.marketShare).toFixed(1))).toBeCloseTo(1.5, 1);
+  });
+
+  it('no orphan Fabipedia entries (every entry is referenced in live sim/UI/quiz source)', () => {
+    const allSrc = Object.entries(SOURCE_FILES)
+      .filter(([p]) => !p.endsWith('/data/fabipedia.ts'))
+      .map(([, txt]) => txt)
+      .join('\n');
+    const orphans: string[] = [];
+    for (const entry of FABIPEDIA_ENTRIES) {
+      if (!allSrc.includes(`'${entry.id}'`) && !allSrc.includes(`"${entry.id}"`)) {
+        orphans.push(entry.id);
+      }
+    }
+    expect(orphans).toEqual([]);
   });
 
   it('no mojibake, placeholder strings or real-company trademarks in shipped source', () => {

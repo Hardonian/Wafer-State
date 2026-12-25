@@ -27,6 +27,26 @@ import {
 export type CameraPreset = 'iso' | 'cinematic' | 'top';
 export type QualityPreset = 'low' | 'balanced' | 'high';
 
+interface CameraPose {
+  yaw: number;
+  pitch: number;
+  distance: number;
+  panX: number;
+  panZ: number;
+}
+
+const DEFAULT_CAMERA_POSE: CameraPose = {
+  yaw: Math.PI * 0.23,
+  pitch: 0.72,
+  distance: 21.5,
+  panX: 0,
+  panZ: 0,
+};
+
+// Persists user camera orbit/pan/zoom seamlessly across 3D <-> 2D viewport toggles
+let persistedCameraPose: CameraPose = { ...DEFAULT_CAMERA_POSE };
+let persistedCameraPreset: CameraPreset = 'iso';
+
 export function disposeObject3D(root: THREE.Object3D): {
   geometries: number;
   materials: number;
@@ -154,16 +174,18 @@ export const Campus3D: React.FC<Campus3DProps> = ({
   const frameCbRef = useRef(onFrameMetrics);
   frameCbRef.current = onFrameMetrics;
 
-  const camTargetRef = useRef({
-    yaw: Math.PI * 0.23,
-    pitch: 0.72,
-    distance: 21.5,
-    panX: 0,
-    panZ: 0,
-  });
-  const camCurrentRef = useRef({ ...camTargetRef.current });
+  const camTargetRef = useRef<CameraPose>({ ...persistedCameraPose });
+  const camCurrentRef = useRef<CameraPose>({ ...persistedCameraPose });
+  const mountedPresetRef = useRef(false);
 
   useEffect(() => {
+    if (!mountedPresetRef.current) {
+      mountedPresetRef.current = true;
+      if (cameraPreset === persistedCameraPreset) {
+        return;
+      }
+    }
+    persistedCameraPreset = cameraPreset;
     if (cameraPreset === 'iso') {
       camTargetRef.current = { yaw: Math.PI * 0.23, pitch: 0.72, distance: 21.5, panX: 0, panZ: 0 };
     } else if (cameraPreset === 'cinematic') {
@@ -171,7 +193,14 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     } else if (cameraPreset === 'top') {
       camTargetRef.current = { yaw: 0.001, pitch: 1.42, distance: 20.5, panX: 0, panZ: 0 };
     }
+    persistedCameraPose = { ...camTargetRef.current };
   }, [cameraPreset]);
+
+  useEffect(() => {
+    return () => {
+      persistedCameraPose = { ...camTargetRef.current };
+    };
+  }, []);
 
   // Smooth camera jump to FlowCoach focus tile
   useEffect(() => {

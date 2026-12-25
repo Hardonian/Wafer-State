@@ -21,6 +21,7 @@ import {
   type FabipediaRarity,
   validateQuizAnswer,
 } from '../data/fabipediaQuiz';
+import { useModalAccessibility } from './useModalAccessibility';
 
 interface FabipediaDrawerProps {
   open: boolean;
@@ -95,6 +96,7 @@ export const FabipediaDrawer: React.FC<FabipediaDrawerProps> = ({
   const [search, setSearch] = useState('');
   const [peekLocked, setPeekLocked] = useState(false);
   const [quizGuess, setQuizGuess] = useState<Record<string, number>>({});
+  useModalAccessibility(open, onClose);
 
   useEffect(() => {
     if (focusEntryId && FABIPEDIA_BY_ID[focusEntryId]) {
@@ -158,7 +160,10 @@ export const FabipediaDrawer: React.FC<FabipediaDrawerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Fabipedia Field Codex"
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/75 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[60] flex justify-end bg-slate-950/75 backdrop-blur-sm"
     >
       <div className="flex h-full w-full max-w-2xl flex-col border-l border-cyan-400/35 bg-[#0a1220] shadow-2xl">
         {/* Header */}

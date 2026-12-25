@@ -18,6 +18,7 @@ import { isExpansionEnabled } from '../sim/expansions';
 import { TRANSIT_LANES, type TransitLaneId } from '../sim/logistics';
 import { ALL_REGION_LIST, REGIONS } from '../sim/regions';
 import type { GameState, RegionId } from '../sim/types';
+import { useModalAccessibility } from './useModalAccessibility';
 
 export type WorldMapLens = 'strategic' | 'trade' | 'tension' | 'rivals';
 
@@ -118,6 +119,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 }) => {
   const [lens, setLens] = useState<WorldMapLens>('strategic');
   const [focusedRegion, setFocusedRegion] = useState<RegionId>(state.regionId);
+  useModalAccessibility(open, onClose);
 
   const frontierEnabled = isExpansionEnabled(state.enabledExpansions, 'exp1_frontier_horizons');
   const activeRegions = useMemo(
@@ -174,7 +176,15 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-2.5 backdrop-blur-md sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Global Silicon Atlas and Cislunar World Map"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-2.5 backdrop-blur-md sm:p-4"
+    >
       <div className="flex max-h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-cyan-400/45 bg-[#070f1e] shadow-[0_24px_90px_rgba(0,0,0,0.85)]">
         {/* Top Map Header + Civilization Map Lens Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800 px-4 py-3">
