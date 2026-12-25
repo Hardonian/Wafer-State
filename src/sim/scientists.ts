@@ -174,6 +174,45 @@ export function createInitialScientists(): ScientistProfile[] {
   ];
 }
 
+export function createFrontierScientists(): ScientistProfile[] {
+  return [
+    {
+      id: 'sci_aris_patel',
+      name: 'Dr. Aris Patel',
+      specialty: 'Advanced Packaging Architect',
+      nickname: 'Silicon Photonics Lead',
+      skillTier: 5,
+      hireCostM: 44,
+      salaryPerQuarterM: 4.9,
+      recruited: false,
+      assignment: 'rd',
+      morale: 80,
+      burnout: 14,
+      poachingRisk: 36,
+      poachAlertActive: false,
+      bonusSummary: '+25% optical packaging & +8% GPU/Photonic SKU margin.',
+      fabipediaId: 'exp1_silicon_photonics',
+    },
+    {
+      id: 'sci_linnea_lindqvist',
+      name: 'Dr. Linnea Lindqvist',
+      specialty: 'Thermal/Microfluidics Engineer',
+      nickname: 'Cryo-Quantum Physicist',
+      skillTier: 5,
+      hireCostM: 46,
+      salaryPerQuarterM: 5.0,
+      recruited: false,
+      assignment: 'cleanroom',
+      morale: 82,
+      burnout: 12,
+      poachingRisk: 34,
+      poachAlertActive: false,
+      bonusSummary: '+28% cryo-cooling headroom & top-tier R&D output.',
+      fabipediaId: 'exp1_dilution_cryo',
+    },
+  ];
+}
+
 export function getScientistAggregates(scientists: readonly ScientistProfile[]) {
   let defectMult = 1.0;
   let coolingMult = 1.0;

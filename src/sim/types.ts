@@ -19,11 +19,22 @@ export type RegionId =
   | 'pacific-island'
   | 'desert-subsidy'
   | 'northern-hydro'
-  | 'atlantic-corridor';
+  | 'atlantic-corridor'
+  | 'alpine-quantum'
+  | 'lunar-ridge';
 
 export type DifficultyId = 'cozy' | 'standard' | 'mogul';
 
-export type NodeTier = '28nm' | '14nm' | '7nm' | '5nm' | '3nm' | '2nm' | '1.4nm';
+export type NodeTier =
+  | '28nm'
+  | '14nm'
+  | '7nm'
+  | '5nm'
+  | '3nm'
+  | '2nm'
+  | '1.4nm'
+  | '1.0nm'
+  | '0.7nm';
 
 export type BuildingType =
   | 'litho_bay'
@@ -37,7 +48,7 @@ export type BuildingType =
   | 'power_substation'
   | 'trade_embassy';
 
-export type TechBranch = 'litho' | 'physics' | 'geo' | 'space';
+export type TechBranch = 'litho' | 'physics' | 'geo' | 'space' | 'frontier';
 
 export type TileHealth = 'optimal' | 'strained' | 'critical';
 
@@ -161,7 +172,7 @@ export interface GameEvent {
   fabipediaId: string;
   minQuarter: number;
   description: string;
-  regionWeights: Record<RegionId, number>;
+  regionWeights: Partial<Record<RegionId, number>>;
   choices: [EventChoice, EventChoice];
 }
 
@@ -310,4 +321,10 @@ export interface GameState {
   bridgeLoanTaken: boolean;
   bridgeLoanQuartersLeft: number;
   lastTickMs: number;
+
+  // Milestone 9: Expansion Packs & Branching Narrative Story Beats
+  enabledExpansions: string[];
+  storyFlags: string[];
+  seenStoryBeatIds: string[];
+  pendingStoryBeatId: string | null;
 }

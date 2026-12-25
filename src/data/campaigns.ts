@@ -4,11 +4,17 @@ export type CampaignOrScenarioId =
   | 'act_1_startup'
   | 'act_2_shadow'
   | 'act_3_orbital'
+  | 'act_4_photonics'
+  | 'act_5_quantum_lunar'
   | 'scen_desert_drought'
   | 'scen_embargo_survival'
   | 'scen_gpu_challenger'
   | 'scen_audit_recovery'
-  | 'scen_cozy_showcase';
+  | 'scen_cozy_showcase'
+  | 'scen_photonic_wall'
+  | 'scen_quantum_chill'
+  | 'scen_robot_swarm'
+  | 'scen_lunar_outpost';
 
 export interface MedalThresholds {
   bronzeScore: number;
@@ -31,7 +37,8 @@ export interface ScenarioGoalCheck {
 export interface CampaignScenarioSpec {
   id: CampaignOrScenarioId;
   kind: 'story_act' | 'challenge_scenario';
-  actNumber?: 1 | 2 | 3;
+  actNumber?: 1 | 2 | 3 | 4 | 5;
+  expansionId?: 'core_v1' | 'exp1_frontier_horizons';
   title: string;
   subtitle: string;
   quartersLimit: number;
@@ -170,6 +177,108 @@ export const CAMPAIGN_ACTS: CampaignScenarioSpec[] = [
     medals: { bronzeScore: 2200, silverScore: 2750, goldScore: 3300 },
     fabipediaId: 'space_orbital_datacenter',
   },
+  {
+    id: 'act_4_photonics',
+    kind: 'story_act',
+    actNumber: 4,
+    expansionId: 'exp1_frontier_horizons',
+    title: 'Act IV: The Angstrom & Photonics Shift',
+    subtitle: 'Break the copper wall with 1.0nm Silicon Photonics & Neuromorphic Robotics',
+    quartersLimit: 16,
+    regionId: 'alpine-quantum',
+    difficulty: 'standard',
+    defaultSeedCode: 'ACT4-PHOTON-10',
+    briefing:
+      'Copper interconnects have hit an energy wall at 2nm. From your Alpine Quantum Valley enclave, pioneer 1.0nm Silicon Photonics waveguides, ship a Neuromorphic Robotics line, and outmaneuver optical patent cartels.',
+    objectivesSummary: [
+      'Unlock 1.0nm Photonic Angstrom node within 16 quarters',
+      'Hold ≥76% wafer yield & ≥32% global market share',
+      'Launch at least 3 total SKUs in your silicon lineup',
+    ],
+    startingOverrides: {
+      cashM: 460,
+      rdPoints: 125,
+      tension: 26,
+      marketShare: 26,
+      activeNode: '2nm',
+      unlockedTechs: [
+        'node_14nm',
+        'node_7nm',
+        'node_5nm',
+        'node_3nm',
+        'node_2nm',
+        'ultrapure_reclaim',
+        'iso1_airflow',
+        'cryo_cooling',
+        'euv_pellicles',
+        'ai_metrology',
+        'chiplet_3d',
+      ],
+      macroPhase: 'ai_surge',
+    },
+    goal: {
+      minNodeOrder: 7, // 1.0nm Photonic
+      minYieldPct: 76,
+      minMarketShare: 32,
+      minSkusLaunched: 3,
+    },
+    medals: { bronzeScore: 2550, silverScore: 3100, goldScore: 3700 },
+    fabipediaId: 'exp1_silicon_photonics',
+  },
+  {
+    id: 'act_5_quantum_lunar',
+    kind: 'story_act',
+    actNumber: 5,
+    expansionId: 'exp1_frontier_horizons',
+    title: 'Act V: Cislunar Quantum Horizon',
+    subtitle: '0.7nm Cryo-Quantum Hybrid silicon & hard-vacuum Lunar Megafab mastery',
+    quartersLimit: 18,
+    regionId: 'lunar-ridge',
+    difficulty: 'standard',
+    defaultSeedCode: 'ACT5-LUNAR-07',
+    briefing:
+      'On the perpetual solar ridge of Lunar Helium Ridge, hard vacuum slashes dust to near zero—yet water reclamation and solar storms test every system. Reach 0.7nm Cryo-Quantum and claim cislunar supremacy.',
+    objectivesSummary: [
+      'Unlock 0.7nm Cryo-Quantum node within 18 quarters',
+      'Hold ≥76% wafer yield & ≥38% market share',
+      'Keep Geopolitical Tension strictly below 82',
+    ],
+    startingOverrides: {
+      cashM: 540,
+      rdPoints: 165,
+      tension: 34,
+      marketShare: 30,
+      activeNode: '1.4nm',
+      defenseTier: 1,
+      unlockedTechs: [
+        'node_14nm',
+        'node_7nm',
+        'node_5nm',
+        'node_3nm',
+        'node_2nm',
+        'node_1_4nm',
+        'ultrapure_reclaim',
+        'iso1_airflow',
+        'cryo_cooling',
+        'euv_pellicles',
+        'ai_metrology',
+        'chiplet_3d',
+        'space_leo_sat',
+        'space_rad_hard_comms',
+        'space_microgravity_crystals',
+        'frontier_photonic_waveguides',
+      ],
+      macroPhase: 'defense_rearmament',
+    },
+    goal: {
+      minNodeOrder: 8, // 0.7nm Cryo-Quantum
+      minYieldPct: 76,
+      minMarketShare: 38,
+      maxTension: 82,
+    },
+    medals: { bronzeScore: 2950, silverScore: 3550, goldScore: 4200 },
+    fabipediaId: 'exp1_quantum_qubits',
+  },
 ];
 
 export const CHALLENGE_SCENARIOS: CampaignScenarioSpec[] = [
@@ -257,6 +366,108 @@ export const CHALLENGE_SCENARIOS: CampaignScenarioSpec[] = [
     goal: { minYieldPct: 86, minFabipediaUnlocked: 16 },
     medals: { bronzeScore: 1100, silverScore: 1450, goldScore: 1800 },
     fabipediaId: 'tech_murphy_yield',
+  },
+  {
+    id: 'scen_photonic_wall',
+    kind: 'challenge_scenario',
+    expansionId: 'exp1_frontier_horizons',
+    title: 'The Copper Wall',
+    subtitle: 'Break terabit interconnect bottlenecks with 1.0nm Silicon Photonics',
+    quartersLimit: 14,
+    regionId: 'alpine-quantum',
+    difficulty: 'standard',
+    defaultSeedCode: 'SCEN-PHOTON-10',
+    briefing:
+      'Hyperscalers are rejecting power-hungry copper AI clusters. Sprint from 2nm to 1.0nm Silicon Photonics Waveguides while holding ≥78% cleanroom yield.',
+    objectivesSummary: ['Reach 1.0nm Photonic node within 14 quarters', 'Hold ≥78% yield & ≥28% share'],
+    startingOverrides: {
+      cashM: 380,
+      rdPoints: 110,
+      tension: 18,
+      marketShare: 22,
+      activeNode: '2nm',
+      unlockedTechs: ['node_14nm', 'node_7nm', 'node_5nm', 'node_3nm', 'node_2nm', 'ultrapure_reclaim', 'iso1_airflow', 'cryo_cooling'],
+      macroPhase: 'ai_surge',
+    },
+    goal: { minNodeOrder: 7, minYieldPct: 78, minMarketShare: 28 },
+    medals: { bronzeScore: 2100, silverScore: 2600, goldScore: 3150 },
+    fabipediaId: 'exp1_copackaged_optics',
+  },
+  {
+    id: 'scen_quantum_chill',
+    kind: 'challenge_scenario',
+    expansionId: 'exp1_frontier_horizons',
+    title: 'Milli-Kelvin Race',
+    subtitle: 'Achieve 0.7nm Cryo-Quantum yield mastery in Alpine Quantum Valley',
+    quartersLimit: 16,
+    regionId: 'alpine-quantum',
+    difficulty: 'mogul',
+    defaultSeedCode: 'SCEN-CRYO-07',
+    briefing:
+      'Dilution refrigerators and superconducting qubits tolerate zero thermal drift. Out-cool the world to reach 0.7nm Cryo-Quantum on Mogul margins.',
+    objectivesSummary: ['Unlock 0.7nm Cryo-Quantum within 16 quarters', 'Hold ≥76% yield & Tension ≤70'],
+    startingOverrides: {
+      cashM: 430,
+      rdPoints: 145,
+      tension: 24,
+      marketShare: 25,
+      activeNode: '1.4nm',
+      unlockedTechs: ['node_14nm', 'node_7nm', 'node_5nm', 'node_3nm', 'node_2nm', 'node_1_4nm', 'ultrapure_reclaim', 'iso1_airflow', 'cryo_cooling', 'chiplet_3d', 'frontier_photonic_waveguides'],
+    },
+    goal: { minNodeOrder: 8, minYieldPct: 76, maxTension: 70 },
+    medals: { bronzeScore: 2400, silverScore: 2950, goldScore: 3500 },
+    fabipediaId: 'exp1_dilution_cryo',
+  },
+  {
+    id: 'scen_robot_swarm',
+    kind: 'challenge_scenario',
+    expansionId: 'exp1_frontier_horizons',
+    title: 'Autonomous Fleet Boom',
+    subtitle: 'Power sovereign robotics fleets with Neuromorphic Spiking silicon',
+    quartersLimit: 14,
+    regionId: 'pacific-island',
+    difficulty: 'standard',
+    defaultSeedCode: 'SCEN-NEURO-14',
+    briefing:
+      'Global manufacturing is shifting to autonomous humanoid and drone fleets. Unlock Neuromorphic Spiking Arrays and ship 3+ SKUs with ≥78% yield.',
+    objectivesSummary: ['Launch at least 3 total SKUs', 'Hold ≥78% yield & ≥28% share within 14 quarters'],
+    startingOverrides: {
+      cashM: 340,
+      rdPoints: 115,
+      tension: 20,
+      marketShare: 20,
+      activeNode: '3nm',
+      unlockedTechs: ['node_14nm', 'node_7nm', 'node_5nm', 'node_3nm', 'ultrapure_reclaim', 'iso1_airflow', 'euv_pellicles', 'ai_metrology'],
+      macroPhase: 'ai_surge',
+    },
+    goal: { minSkusLaunched: 3, minYieldPct: 78, minMarketShare: 28 },
+    medals: { bronzeScore: 1900, silverScore: 2400, goldScore: 2950 },
+    fabipediaId: 'exp1_neuromorphic_spiking',
+  },
+  {
+    id: 'scen_lunar_outpost',
+    kind: 'challenge_scenario',
+    expansionId: 'exp1_frontier_horizons',
+    title: 'First Lunar Cleanroom',
+    subtitle: 'Conquer closed-loop water scarcity on Lunar Helium Ridge',
+    quartersLimit: 16,
+    regionId: 'lunar-ridge',
+    difficulty: 'standard',
+    defaultSeedCode: 'SCEN-LUNAR-16',
+    briefing:
+      'Lunar vacuum makes dust almost disappear, but every drop of Ultra-Pure Water must be recycled. Scale your cislunar megafab to 2nm+ and ≥32% share.',
+    objectivesSummary: ['Reach 2nm+ at ≥80% yield on Lunar Helium Ridge', 'Capture ≥32% market share'],
+    startingOverrides: {
+      cashM: 350,
+      rdPoints: 90,
+      tension: 22,
+      marketShare: 18,
+      activeNode: '5nm',
+      unlockedTechs: ['node_14nm', 'node_7nm', 'node_5nm', 'ultrapure_reclaim', 'space_leo_sat'],
+    },
+    goal: { minNodeOrder: 5, minYieldPct: 80, minMarketShare: 32 },
+    medals: { bronzeScore: 2000, silverScore: 2500, goldScore: 3050 },
+    fabipediaId: 'exp1_lunar_ridge',
   },
 ];
 

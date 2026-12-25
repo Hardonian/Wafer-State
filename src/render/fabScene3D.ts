@@ -63,6 +63,32 @@ export function getRegionLightingTheme(regionId: RegionId) {
         apronColor: 0x1e2947,
         surroundColor: 0x151e36,
       };
+    case 'alpine-quantum':
+      return {
+        bg: 0x071422,
+        fog: 0x0b1c2e,
+        sunColor: 0xe0f2fe,
+        sunIntensity: 2.65,
+        hemiSky: 0x7dd3fc,
+        hemiGround: 0x0c2438,
+        rimColor: 0x0ea5e9,
+        deckColor: 0x112438,
+        apronColor: 0x1c3a57,
+        surroundColor: 0x0e2a44,
+      };
+    case 'lunar-ridge':
+      return {
+        bg: 0x04060d,
+        fog: 0x060914,
+        sunColor: 0xf8fafc,
+        sunIntensity: 2.9,
+        hemiSky: 0xc4b5fd,
+        hemiGround: 0x111827,
+        rimColor: 0xa855f7,
+        deckColor: 0x171c28,
+        apronColor: 0x252d3f,
+        surroundColor: 0x1e2433,
+      };
     case 'pacific-island':
     default:
       return {

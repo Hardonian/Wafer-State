@@ -6,7 +6,11 @@ export type ComputeClassId =
   | 'desktop_server_cpu'
   | 'mobile_soc'
   | 'defense_rad_hard'
-  | 'orbital_space_node';
+  | 'orbital_space_node'
+  | 'photonic_optical_switch'
+  | 'neuromorphic_robotics'
+  | 'cryo_quantum_core'
+  | 'lunar_vacuum_tile';
 
 export type PackagingLayout = 'monolithic' | 'interposer_2_5d' | 'chiplet_3d';
 export type MemoryTier = 'gddr_class' | 'hbm3e_class' | 'hbm4_class';
@@ -28,6 +32,7 @@ export interface ComputeClassSpec {
   marginMultiplier: number;
   requiresDefenseTier?: number;
   requiresSpaceTech?: boolean;
+  requiresTechId?: string;
   summary: string;
   fabipediaId: string;
 }
@@ -142,6 +147,82 @@ export const COMPUTE_CLASSES: Record<ComputeClassId, ComputeClassSpec> = {
     requiresSpaceTech: true,
     summary: 'Vacuum-cooled, cosmic-ray-hardened orbital compute tile built for LEO constellations & space datacenters.',
     fabipediaId: 'space_orbital_datacenter',
+  },
+  photonic_optical_switch: {
+    id: 'photonic_optical_switch',
+    name: 'Photonic Optical AI Fabric',
+    nickname: 'Light-Speed Switch',
+    defaultCodenamePrefix: 'Prism-OX',
+    baseDieAreaMm2: 440,
+    defaultMemory: 'hbm4_class',
+    defaultLayout: 'chiplet_3d',
+    defaultTdpWatts: 310,
+    segmentCoolingEnvelopeW: 420,
+    defaultClockGhz: 4.0,
+    defaultCoreCount: 160,
+    baseMsrpUsd: 34000,
+    demandVolumeWeight: 1.05,
+    marginMultiplier: 1.85,
+    requiresTechId: 'frontier_copackaged_optics',
+    summary: 'Co-packaged silicon-photonics waveguides replace copper interconnects for terabit optical AI clusters.',
+    fabipediaId: 'exp1_copackaged_optics',
+  },
+  neuromorphic_robotics: {
+    id: 'neuromorphic_robotics',
+    name: 'Neuromorphic Robotics Brain',
+    nickname: 'Spiking Edge Chip',
+    defaultCodenamePrefix: 'Synap-R',
+    baseDieAreaMm2: 145,
+    defaultMemory: 'gddr_class',
+    defaultLayout: 'chiplet_3d',
+    defaultTdpWatts: 18,
+    segmentCoolingEnvelopeW: 26,
+    defaultClockGhz: 2.6,
+    defaultCoreCount: 256,
+    baseMsrpUsd: 890,
+    demandVolumeWeight: 1.95,
+    marginMultiplier: 1.42,
+    requiresTechId: 'frontier_neuromorphic_spiking',
+    summary: 'Event-driven spiking neural silicon powering autonomous humanoid robots, drones, and sovereign edge grids.',
+    fabipediaId: 'exp1_neuromorphic_spiking',
+  },
+  cryo_quantum_core: {
+    id: 'cryo_quantum_core',
+    name: 'Cryo-Quantum Hybrid Core',
+    nickname: 'Qubit Co-Processor',
+    defaultCodenamePrefix: 'Kelvin-Q',
+    baseDieAreaMm2: 390,
+    defaultMemory: 'hbm4_class',
+    defaultLayout: 'chiplet_3d',
+    defaultTdpWatts: 185,
+    segmentCoolingEnvelopeW: 240,
+    defaultClockGhz: 5.2,
+    defaultCoreCount: 512,
+    baseMsrpUsd: 68000,
+    demandVolumeWeight: 0.72,
+    marginMultiplier: 2.15,
+    requiresTechId: 'frontier_quantum_hybrid',
+    summary: 'Cryo-CMOS control fabric paired with error-corrected superconducting qubits for quantum-classical datacenters.',
+    fabipediaId: 'exp1_quantum_qubits',
+  },
+  lunar_vacuum_tile: {
+    id: 'lunar_vacuum_tile',
+    name: 'Cislunar Vacuum Compute Tile',
+    nickname: 'Moon-Forged Array',
+    defaultCodenamePrefix: 'Selene-V',
+    baseDieAreaMm2: 490,
+    defaultMemory: 'hbm4_class',
+    defaultLayout: 'chiplet_3d',
+    defaultTdpWatts: 260,
+    segmentCoolingEnvelopeW: 340,
+    defaultClockGhz: 3.8,
+    defaultCoreCount: 192,
+    baseMsrpUsd: 54000,
+    demandVolumeWeight: 0.78,
+    marginMultiplier: 2.05,
+    requiresTechId: 'frontier_cislunar_foundry',
+    summary: 'Hard-vacuum deposited regolith silicon engineered for lunar relay hubs and deep-space AI constellations.',
+    fabipediaId: 'exp1_vacuum_deposition',
   },
 };
 

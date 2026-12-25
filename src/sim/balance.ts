@@ -63,7 +63,7 @@ export const DIFFICULTY_LIST: DifficultyConfig[] = [
 ];
 
 export const VICTORY_TARGET = {
-  requiredNodes: ['2nm', '1.4nm'] as const,
+  requiredNodes: ['2nm', '1.4nm', '1.0nm', '0.7nm'] as const,
   minYieldPct: 75,
   minMarketShare: 35,
 };

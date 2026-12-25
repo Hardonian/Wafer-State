@@ -26,9 +26,21 @@ const VALID_REGIONS = new Set<string>([
   'desert-subsidy',
   'northern-hydro',
   'atlantic-corridor',
+  'alpine-quantum',
+  'lunar-ridge',
 ]);
 const VALID_DIFFS = new Set<string>(['cozy', 'standard', 'mogul']);
-const VALID_NODES = new Set<string>(['28nm', '14nm', '7nm', '5nm', '3nm', '2nm', '1.4nm']);
+const VALID_NODES = new Set<string>([
+  '28nm',
+  '14nm',
+  '7nm',
+  '5nm',
+  '3nm',
+  '2nm',
+  '1.4nm',
+  '1.0nm',
+  '0.7nm',
+]);
 const VALID_DOCTRINES = new Set<string>([
   'Leading-Edge Pursuer',
   'Cost Leader',

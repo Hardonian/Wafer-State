@@ -130,6 +130,38 @@ export const PROCESS_NODES: Record<NodeTier, ProcessNodeSpec> = {
     marketDemandWeight: 2.25,
     victoryEligible: true,
   },
+  '1.0nm': {
+    tier: '1.0nm',
+    order: 7,
+    label: '1.0nm Photonic',
+    nickname: 'Light-Speed Angstrom',
+    baseDefectDensity: 1.38,
+    dieAreaCm2: 1.4,
+    revenuePerUnitM: 15.8,
+    powerScale: 2.25,
+    upwScale: 2.08,
+    thermalScale: 2.28,
+    packagingDemandScale: 2.2,
+    targetCleanroom: 97,
+    marketDemandWeight: 2.6,
+    victoryEligible: true,
+  },
+  '0.7nm': {
+    tier: '0.7nm',
+    order: 8,
+    label: '0.7nm Cryo-Quantum',
+    nickname: 'Milli-Kelvin Qubits',
+    baseDefectDensity: 1.54,
+    dieAreaCm2: 1.45,
+    revenuePerUnitM: 20.5,
+    powerScale: 2.4,
+    upwScale: 2.15,
+    thermalScale: 2.55,
+    packagingDemandScale: 2.45,
+    targetCleanroom: 100,
+    marketDemandWeight: 3.0,
+    victoryEligible: true,
+  },
 };
 
 export const NODE_ORDER: NodeTier[] = [
@@ -140,6 +172,8 @@ export const NODE_ORDER: NodeTier[] = [
   '3nm',
   '2nm',
   '1.4nm',
+  '1.0nm',
+  '0.7nm',
 ];
 
 export interface YieldInputs {

@@ -199,11 +199,106 @@ export const REGIONS: Record<RegionId, RegionDefinition> = {
       'Requires disciplined cashflow during node jumps',
     ],
   },
+  'alpine-quantum': {
+    id: 'alpine-quantum',
+    name: 'Alpine Quantum Valley',
+    tagline: 'Glacial cryo-cooling & photonics research enclave',
+    shortBlurb:
+      'High-altitude meltwater aquifers and elite university physics labs supercharge sub-1nm Photonics and Cryo-Quantum R&D, balanced by steep mountain construction costs.',
+    fabipediaId: 'exp1_alpine_quantum',
+    palette: {
+      ground: '#dbeafe',
+      apron: '#eff6ff',
+      accent: '#0284c7',
+      badgeBg: '#e0f2fe',
+      badgeText: '#075985',
+    },
+    startingCashM: 225,
+    startingGrantText: '$225M Alpine Cryo-Physics Consortium',
+    startingRd: 30,
+    startingTension: 10,
+    startingMarketShare: 8,
+    startingTalent: 62,
+    modifiers: {
+      powerMultiplier: 1.12,
+      upwMultiplier: 1.14,
+      coolingMultiplier: 1.28,
+      buildCostMultiplier: 1.14,
+      upkeepMultiplier: 1.06,
+      rdMultiplier: 1.16,
+      tensionGrowthPerQuarter: 0.55,
+      defectDensityMultiplier: 0.9,
+      marketAccessBonus: 1.04,
+    },
+    strengths: [
+      '+28% cryogenic cooling & -10% baseline defect density',
+      '+16% R&D speed from Alpine physics fellowships',
+      'Ultra-low tension drift (+0.55/qtr)',
+    ],
+    hazards: [
+      '+14% alpine tunnel & cleanroom construction costs',
+      'Steeper specialized cryo-engineer payroll (+6% upkeep)',
+    ],
+  },
+  'lunar-ridge': {
+    id: 'lunar-ridge',
+    name: 'Lunar Helium Ridge',
+    tagline: 'Hard-vacuum zero-dust foundry on the cislunar frontier',
+    shortBlurb:
+      'Near-perfect hard vacuum and perpetual solar ridge peaks slash airborne defects by 22%, but scarce closed-loop water and orbital freight costs demand razor-sharp engineering.',
+    fabipediaId: 'exp1_lunar_ridge',
+    palette: {
+      ground: '#cbd5e1',
+      apron: '#e2e8f0',
+      accent: '#7c3aed',
+      badgeBg: '#ede9fe',
+      badgeText: '#5b21b6',
+    },
+    startingCashM: 255,
+    startingGrantText: '$255M Cislunar Charter + Vacuum Array',
+    startingRd: 34,
+    startingTension: 22,
+    startingMarketShare: 9,
+    startingTalent: 60,
+    modifiers: {
+      powerMultiplier: 1.24,
+      upwMultiplier: 0.74,
+      coolingMultiplier: 1.05,
+      buildCostMultiplier: 1.16,
+      upkeepMultiplier: 1.08,
+      rdMultiplier: 1.15,
+      tensionGrowthPerQuarter: 1.1,
+      defectDensityMultiplier: 0.78,
+      marketAccessBonus: 1.1,
+    },
+    strengths: [
+      'Hard-vacuum cleanroom cuts defect density by -22%!',
+      '+24% continuous solar ridge power & +15% R&D',
+      'Premium orbital & quantum buyer margins (+10% market access)',
+    ],
+    hazards: [
+      '-26% UPW water yield — closed-loop reclamation is vital',
+      '+16% cislunar construction cost & heightened treaty scramble',
+    ],
+  },
 };
 
+/** Original 4 Founding Corridors (preserved for 10,080-game core balance benchmark) */
 export const REGION_LIST: RegionDefinition[] = [
   REGIONS['pacific-island'],
   REGIONS['desert-subsidy'],
   REGIONS['northern-hydro'],
   REGIONS['atlantic-corridor'],
+];
+
+/** Expansion 1: Frontier Horizons Corridors */
+export const EXPANSION_REGION_LIST: RegionDefinition[] = [
+  REGIONS['alpine-quantum'],
+  REGIONS['lunar-ridge'],
+];
+
+/** Complete 6-Region Roster (Core + Frontier Horizons) */
+export const ALL_REGION_LIST: RegionDefinition[] = [
+  ...REGION_LIST,
+  ...EXPANSION_REGION_LIST,
 ];

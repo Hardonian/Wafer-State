@@ -50,6 +50,10 @@ export const DEFAULT_CORP_DOCTRINES: Record<string, RivalDoctrine> = {
   stratacloud: 'Cost Leader',
   ironcrest_defense: 'Defense Hawk',
   aegis_orbital: 'Defense Hawk',
+  lumen_photonics: 'Leading-Edge Pursuer',
+  helvetia_cryo: 'Vertical Monopolist',
+  synapse_robotics: 'Cost Leader',
+  selene_foundry: 'Aggressive Acquirer',
 };
 
 export interface RivalAIStepResult {
