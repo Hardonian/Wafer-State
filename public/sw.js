@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wafer-state-rc1-offline';
+const CACHE_NAME = 'wafer-state-rc1-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -18,6 +18,9 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  // Offline-first same-origin only — never cache or proxy external origins
+  if (reqUrl.origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request).then(
       (cached) =>

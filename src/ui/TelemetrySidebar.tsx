@@ -39,7 +39,7 @@ export const TelemetrySidebar: React.FC<TelemetrySidebarProps> = ({
           <span className="font-mono text-cyan-300">
             {state.endlessMode
               ? `Q${state.quarter}`
-              : `${Math.max(0, CAMPAIGN_QUARTERS - state.quarter + 1)} qtrs left`}
+              : `${Math.max(0, (state.quartersLimit ?? CAMPAIGN_QUARTERS) - state.quarter + 1)} qtrs left`}
           </span>
         </div>
         <div className="space-y-1 text-xs">

@@ -1,7 +1,7 @@
 {
   "name": "Wafer State — Semiconductor Grand-Strategy Tycoon",
   "short_name": "Wafer State",
-  "description": "Build a 3D semiconductor megafab, master real chip-yield physics, balance water, power, cooling & geopolitics, shrink to 1.4nm High-NA, and collect all 68 Fabipedia science cards.",
+  "description": "Build a 3D semiconductor megafab, master real chip-yield physics, balance water, power, cooling & geopolitics, shrink to 1.4nm High-NA, and collect all 72 Fabipedia science cards.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#060b14",

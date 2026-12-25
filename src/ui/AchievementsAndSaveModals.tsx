@@ -120,11 +120,13 @@ interface SaveSettingsModalProps {
   audioVolumes: AudioVolumes;
   perfHudOpen: boolean;
   canRollback: boolean;
+  hasAutoBackup: boolean;
   onClose: () => void;
   onExportJson: () => string;
   onExportBinaryBase64: () => string;
   onImportJson: (raw: string) => { ok: boolean; message: string };
   onRollbackQuarter: () => void;
+  onRestoreAutoBackup: () => { ok: boolean; message: string };
   onTogglePerfHud: () => void;
   onSetViewMode: (mode: '3d' | '2d') => void;
   onSetQualityPreset: (q: QualityPreset) => void;
@@ -150,11 +152,13 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
   audioVolumes,
   perfHudOpen,
   canRollback,
+  hasAutoBackup,
   onClose,
   onExportJson,
   onExportBinaryBase64,
   onImportJson,
   onRollbackQuarter,
+  onRestoreAutoBackup,
   onTogglePerfHud,
   onSetViewMode,
   onSetQualityPreset,
@@ -370,7 +374,7 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
               Perf HUD: {perfHudOpen ? 'ON' : 'OFF'}
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             <button
               type="button"
               onClick={handleDownload}
@@ -403,6 +407,17 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
             >
               <RotateCcw className="h-3.5 w-3.5" /> Rollback 1Q
             </button>
+            <button
+              type="button"
+              disabled={!hasAutoBackup}
+              onClick={() => {
+                const res = onRestoreAutoBackup();
+                setFeedback(res.message);
+              }}
+              className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-600/20 text-[11px] font-bold text-emerald-200 disabled:opacity-35"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Auto-Backup
+            </button>
           </div>
           <textarea
             rows={3}
@@ -427,9 +442,12 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
           Shortcuts: <span className="text-slate-200">Space</span> Next Qtr ·{' '}
           <span className="text-slate-200">1–0</span> Buildings ·{' '}
           <span className="text-slate-200">T</span> Tech ·{' '}
+          <span className="text-slate-200">G</span> Empire ·{' '}
           <span className="text-slate-200">F</span> Fabipedia ·{' '}
+          <span className="text-slate-200">P</span> Perf HUD ·{' '}
           <span className="text-slate-200">M</span> Mute ·{' '}
-          <span className="text-slate-200">Esc</span> Close
+          <span className="text-slate-200">Esc</span> Close ·{' '}
+          <span className="text-cyan-300">Gamepad/Deck Supported</span>
         </div>
 
         {/* Reset Confirmation */}

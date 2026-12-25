@@ -4,6 +4,7 @@ import type { GameState } from './types';
 
 export const SAVE_SCHEMA_VERSION = 5;
 export const STORAGE_KEY_SAVE = 'wafer_state_save_v5';
+export const STORAGE_KEY_BACKUP = 'wafer_state_backup_v5';
 export const STORAGE_KEY_PROFILE = 'wafer_state_profile_v5';
 
 export interface DailyLeaderboardEntry {
@@ -286,12 +287,51 @@ export function saveToStorage(
   const merged = mergeProfileWithState(profile, state);
   if (!storage) return merged;
   try {
-    storage.setItem(STORAGE_KEY_SAVE, serializeSave(state, merged));
+    const serialized = serializeSave(state, merged);
+    storage.setItem(STORAGE_KEY_SAVE, serialized);
     storage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(merged));
+    // Rolling auto-backup at year boundaries (Q1, Q5, Q9...) or right before crisis choices
+    if (
+      state.quarter <= 1 ||
+      state.quarter % 4 === 1 ||
+      state.pendingEvent !== null ||
+      !storage.getItem(STORAGE_KEY_BACKUP)
+    ) {
+      storage.setItem(STORAGE_KEY_BACKUP, serialized);
+    }
   } catch {
     // Ignore storage quota errors gracefully
   }
   return merged;
+}
+
+export function saveBackupSnapshot(
+  storage: StorageLike | null | undefined,
+  state: GameState,
+  profile: PersistentProfile,
+): boolean {
+  if (!storage) return false;
+  try {
+    const merged = mergeProfileWithState(profile, state);
+    storage.setItem(STORAGE_KEY_BACKUP, serializeSave(state, merged));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadBackupFromStorage(
+  storage: StorageLike | null | undefined,
+): SaveEnvelope | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(STORAGE_KEY_BACKUP);
+    if (!raw) return null;
+    const res = deserializeSave(raw);
+    return res.ok ? res.envelope : null;
+  } catch {
+    return null;
+  }
 }
 
 export function loadProfileFromStorage(
@@ -318,10 +358,13 @@ export function loadSaveFromStorage(
   if (!storage) return null;
   try {
     const raw = storage.getItem(STORAGE_KEY_SAVE);
-    if (!raw) return null;
-    const res = deserializeSave(raw);
-    return res.ok ? res.envelope : null;
+    if (raw) {
+      const res = deserializeSave(raw);
+      if (res.ok) return res.envelope;
+    }
+    // Primary save missing or corrupted — recover seamlessly from rolling auto-backup slot
+    return loadBackupFromStorage(storage);
   } catch {
-    return null;
+    return loadBackupFromStorage(storage);
   }
 }

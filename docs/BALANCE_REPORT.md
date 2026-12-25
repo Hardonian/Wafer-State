@@ -52,3 +52,22 @@ The deterministic simulation core (`src/sim/`) was audited using an automated he
 
 1. **Northern Hydro Grid (`src/sim/regions.ts`):** Baseline combined `+30%` cooling, `+28%` UPW, `+22%` power, `-8%` upkeep, and `-6%` defect density, causing an outlier `97.8%` win rate even under greedy play. Trimmed utility bonuses to `+20%` cooling / `+18%` UPW / `+16%` power, removed the free defect bonus, and priced in authentic Arctic logistics (`+10%` build cost, `-12%` market access, `-10%` early R&D). Win rate normalized from `97.8% → 65.4%`.
 2. **Difficulty Spread (`src/sim/balance.ts`):** Tightened **Mogul** (`0.78×` starting cash, `0.80×` revenue, `1.26×` upkeep, `1.65×` tension drift, `1.28×` defect density, `0.84×` R&D) and nudged **Standard** slightly tighter while keeping **Cozy Sandbox** forgiving (`75.7%`). Mogul dropped from `70.5% → 38.2%`, delivering genuine high-stakes replayability.
+
+---
+
+## Milestone 8 (v1.0.0-rc1 Final Ship-Gate Calibration — Full Autonomous Rival AI + Macro Economy + Packed Kernel)
+
+After adding Autonomous Rival AI, Macro-Economy bull/bust cycles, GPU Die-Binning, Logistics, and the packed `1,904`-byte typed-array campus kernel (`src/sim/kernel.ts`), Standard drifted upward to `81.1%` in Milestone 7. Final RC1 calibration re-centered Standard cleanly between Cozy and Mogul while tightening regional max/min parity to `1.20×` (`<= 1.4×` gate) and cutting 10,080-game runtime nearly in half (`~30s → 14.4s`, `1.43 ms/run`):
+
+| Category | Pre-M8 (M7) | Final RC1 (M8) | Ship-Gate Band | Status |
+| --- | ---: | ---: | --- | --- |
+| **Cozy Sandbox** | 86.9% | **87.3%** | 84% – 90% | PASS |
+| **Standard** | 81.1% | **69.9%** | 64% – 72% | PASS |
+| **Mogul** | 32.3% | **37.2%** | 28% – 38% | PASS |
+| **Pacific Island Hub** | 76.4% | **71.4%** | — | 171 bankrupt / 162 embargo / 387 timeout |
+| **Northern Hydro Grid** | 65.8% | **64.1%** | — | 654 bankrupt / 8 embargo / 242 timeout |
+| **Atlantic Treaty Corridor** | 68.3% | **63.9%** | — | 306 bankrupt / 91 embargo / 513 timeout |
+| **Desert Subsidy Belt** | 56.6% | **59.7%** | — | 223 bankrupt / 288 embargo / 505 timeout |
+| **Max / Min Region Ratio** | 1.35× | **1.20×** | <= 1.40× | PASS |
+| **Balanced / Diplomacy / Greedy** | 88.3% / 76.5% / 35.5% | **91.7% / 74.2% / 28.4%** | Balanced > Greedy | PASS |
+| **Numerical Integrity (10,080 runs)** | 0 NaN/crash | **0 NaN / 0 Infinity / 0 crashes** | 0 defects | PASS |

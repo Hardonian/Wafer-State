@@ -24,15 +24,37 @@ import {
 export type CameraPreset = 'iso' | 'cinematic' | 'top';
 export type QualityPreset = 'low' | 'balanced' | 'high';
 
-function disposeObject3D(root: THREE.Object3D): void {
+export function disposeObject3D(root: THREE.Object3D): {
+  geometries: number;
+  materials: number;
+  textures: number;
+} {
+  let geometries = 0;
+  let materials = 0;
+  let textures = 0;
+  const disposeMat = (m: THREE.Material) => {
+    const std = m as THREE.MeshStandardMaterial;
+    for (const tex of [std.map, std.emissiveMap, std.normalMap, std.roughnessMap, std.metalnessMap]) {
+      if (tex) {
+        tex.dispose();
+        textures++;
+      }
+    }
+    m.dispose();
+    materials++;
+  };
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
-      obj.geometry?.dispose();
+      if (obj.geometry) {
+        obj.geometry.dispose();
+        geometries++;
+      }
       const mat = obj.material;
-      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else mat?.dispose();
+      if (Array.isArray(mat)) mat.forEach(disposeMat);
+      else if (mat) disposeMat(mat);
     }
   });
+  return { geometries, materials, textures };
 }
 
 interface Campus3DProps {
@@ -50,6 +72,7 @@ interface Campus3DProps {
   onTileHover?: (tile: { x: number; y: number } | null) => void;
   onEquipFix?: (type: BuildingType) => void;
   onFrameMetrics?: (frameMs: number) => void;
+  onFallbackTo2D?: () => void;
 }
 
 interface RoofBadge {
@@ -90,9 +113,11 @@ export const Campus3D: React.FC<Campus3DProps> = ({
   onTileHover,
   onEquipFix,
   onFrameMetrics,
+  onFallbackTo2D,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [contextLost, setContextLost] = useState(false);
   const [popups, setPopups] = useState<ProjectedPopup[]>([]);
   const [roofBadges, setRoofBadges] = useState<RoofBadge[]>([]);
   const [hoverLabel, setHoverLabel] = useState<{
@@ -237,6 +262,28 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.touchAction = 'none';
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const onContextRestored = () => {
+      setContextLost(false);
+    };
+    const onGamepadCam = (e: Event) => {
+      const detail = (e as CustomEvent<{ panX: number; panZ: number; orbitYaw: number; zoom: number }>).detail;
+      if (!detail) return;
+      camTargetRef.current.panX = Math.max(-7, Math.min(7, camTargetRef.current.panX + detail.panX * 0.16));
+      camTargetRef.current.panZ = Math.max(-6, Math.min(6, camTargetRef.current.panZ + detail.panZ * 0.16));
+      camTargetRef.current.yaw += detail.orbitYaw * 0.032;
+      camTargetRef.current.distance = Math.max(
+        11,
+        Math.min(34, camTargetRef.current.distance + detail.zoom * 0.28),
+      );
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
+    window.addEventListener('wafer:gamepad-cam', onGamepadCam);
 
     const hemiLight = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, 1.05);
     scene.add(hemiLight);
@@ -895,7 +942,12 @@ export const Campus3D: React.FC<Campus3DProps> = ({
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
       renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+      window.removeEventListener('wafer:gamepad-cam', onGamepadCam);
       disposeObject3D(scene);
+      bloomPass?.dispose();
+      composer?.dispose();
       renderer.dispose();
       threeRef.current = null;
     };
@@ -1175,6 +1227,43 @@ export const Campus3D: React.FC<Campus3DProps> = ({
   return (
     <div className="relative h-full w-full overflow-hidden select-none">
       <div ref={containerRef} className="h-full w-full cursor-pointer" />
+
+      {/* WebGL Context-Loss Recovery Banner (safe GPU fallback for older Android / suspended tabs) */}
+      {contextLost && (
+        <div
+          role="alert"
+          className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-md"
+        >
+          <div className="max-w-sm rounded-2xl border border-amber-400/50 bg-[#0b1322] p-5 text-center shadow-2xl space-y-3">
+            <h3 className="text-sm font-extrabold text-amber-200">
+              3D GPU Context Interrupted
+            </h3>
+            <p className="text-xs text-slate-300">
+              Your device paused WebGL graphics (common after tab sleep or GPU reset). Switch to
+              2D Tactical Blueprint Mode seamlessly or retry 3D.
+            </p>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setWebglFailed(true);
+                  onFallbackTo2D?.();
+                }}
+                className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-extrabold text-white hover:bg-cyan-500"
+              >
+                Switch to 2D Mode
+              </button>
+              <button
+                type="button"
+                onClick={() => setContextLost(false)}
+                className="rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-200 hover:border-cyan-400"
+              >
+                Wait / Retry 3D
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Supply bottleneck / Weather alert badge overlay */}
       {!photoMode && (state.supplyBottlenecks.length > 0 || state.activeWeather !== 'clear') && (

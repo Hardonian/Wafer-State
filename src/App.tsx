@@ -44,6 +44,7 @@ import {
   type PersistentProfile,
   computeStateHash,
   deserializeSave,
+  loadBackupFromStorage,
   loadProfileFromStorage,
   loadSaveFromStorage,
   saveToStorage,
@@ -61,6 +62,7 @@ import {
 import { AdvisorBar } from './ui/AdvisorBar';
 import { BuildDock } from './ui/BuildDock';
 import { ChronicleModal } from './ui/ChronicleModal';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { EventModal } from './ui/EventModal';
 import { FabipediaDrawer } from './ui/FabipediaDrawer';
 import { GrandStrategyDrawer, type StrategyTabId } from './ui/GrandStrategyDrawer';
@@ -70,6 +72,7 @@ import { TelemetrySidebar } from './ui/TelemetrySidebar';
 import { TileInspector } from './ui/TileInspector';
 import { TopHud } from './ui/TopHud';
 import { WorldWireBar } from './ui/WorldWireBar';
+import { useGamepadControls } from './ui/useGamepadControls';
 
 const sfx = soundEngine;
 
@@ -155,6 +158,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     sfx.setMuted(audioMuted);
   }, [audioMuted]);
+
+  // Auto-collapse right telemetry drawer cleanly when resizing onto narrow mobile viewports
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 1024) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const pushToast = useCallback((kind: ToastBanner['kind'], text: string) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -467,6 +481,37 @@ export const App: React.FC = () => {
     toggleAudio,
   ]);
 
+  // Steam Deck / standard controller support (sticks/D-pad pan, A advance, B close, X/Y drawers, LB/RB tools)
+  useGamepadControls({
+    enabled: !showSetup,
+    onAdvanceQuarter: () => {
+      if (!state.pendingEvent && !techOpen && !strategyOpen && !chronicleOpen && !fabOpen && !awardsOpen && !saveOpen) {
+        handleNextQuarter();
+      }
+    },
+    onCloseOverlay: () => {
+      setTechOpen(false);
+      setStrategyOpen(false);
+      setChronicleOpen(false);
+      setFabOpen(false);
+      setAwardsOpen(false);
+      setSaveOpen(false);
+      setPhotoMode(false);
+      setSelectedTile(null);
+    },
+    onToggleTech: () => setTechOpen((o) => !o),
+    onToggleEmpire: () => setStrategyOpen((o) => !o),
+    onToggleSettings: () => setSaveOpen((o) => !o),
+    onCycleTool: (delta) => {
+      const idx = BUILDING_LIST.findIndex((b) => b.type === selectedTool);
+      const next = BUILDING_LIST[(idx + delta + BUILDING_LIST.length) % BUILDING_LIST.length];
+      if (next) {
+        setSelectedTool(next.type);
+        sfx.play('click');
+      }
+    },
+  });
+
   return (
     <div
       className={`safe-area-shell flex h-[100dvh] w-full flex-col overflow-hidden bg-[#060b14] text-slate-100 ${
@@ -550,25 +595,28 @@ export const App: React.FC = () => {
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
         <div className="relative flex-1 min-w-0 h-full overflow-hidden">
           {viewMode === '3d' ? (
-            <Campus3D
-              state={state}
-              selectedTool={selectedTool}
-              selectedTile={selectedTile}
-              recommendedBuild={advisorTip.recommendedBuild}
-              reducedMotion={reducedMotion}
-              cameraPreset={cameraPreset}
-              qualityPreset={qualityPreset}
-              thermalOverlay={thermalOverlay}
-              photoMode={photoMode}
-              captureTrigger={captureTrigger}
-              onTileClick={handleTileClick}
-              onEquipFix={(fixType) => {
-                setSelectedTool(fixType);
-                sfx.play('click');
-                pushToast('info', `Equipped ${fixType.replace('_', ' ')} — click an open pad to place!`);
-              }}
-              onFrameMetrics={setFrameMs}
-            />
+            <ErrorBoundary scope="campus3d" onFallbackTo2D={() => handleSetViewMode('2d')}>
+              <Campus3D
+                state={state}
+                selectedTool={selectedTool}
+                selectedTile={selectedTile}
+                recommendedBuild={advisorTip.recommendedBuild}
+                reducedMotion={reducedMotion}
+                cameraPreset={cameraPreset}
+                qualityPreset={qualityPreset}
+                thermalOverlay={thermalOverlay}
+                photoMode={photoMode}
+                captureTrigger={captureTrigger}
+                onTileClick={handleTileClick}
+                onEquipFix={(fixType) => {
+                  setSelectedTool(fixType);
+                  sfx.play('click');
+                  pushToast('info', `Equipped ${fixType.replace('_', ' ')} — click an open pad to place!`);
+                }}
+                onFrameMetrics={setFrameMs}
+                onFallbackTo2D={() => handleSetViewMode('2d')}
+              />
+            </ErrorBoundary>
           ) : (
             <Campus2D
               state={state}
@@ -675,9 +723,9 @@ export const App: React.FC = () => {
             </button>
           </div>
 
-          {/* shapez-inspired Center-Top Guided Objective Pill (Q1-Q3 progressive disclosure) */}
-          {!photoMode && !veteranShowAll && !guidedStep.done && (
-            <div className="glass-panel absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-emerald-400/50 px-3 py-1.5 text-[11px] shadow-xl max-w-[92vw]">
+          {/* shapez-inspired Top-Left Guided Objective Pill (Q1-Q3 progressive disclosure, zero collision with viewport controls) */}
+          {!photoMode && !veteranShowAll && !guidedStep.done && !selectedTile && (
+            <div className="glass-panel absolute left-3 top-14 z-20 flex max-w-[min(560px,calc(100%-24px))] items-center gap-2 rounded-full border border-emerald-400/50 px-3 py-1.5 text-[11px] shadow-xl md:top-3 md:max-w-[calc(100%-340px)]">
               <span className="rounded-full bg-emerald-400 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-slate-950">
                 STEP {guidedStep.stepNumber}/3
               </span>
@@ -1015,6 +1063,7 @@ export const App: React.FC = () => {
         audioVolumes={audioVolumes}
         perfHudOpen={perfHudOpen}
         canRollback={rollbackRing.length > 0}
+        hasAutoBackup={Boolean(loadBackupFromStorage(storage))}
         onClose={() => setSaveOpen(false)}
         onExportJson={() => serializeSave(state, profile)}
         onExportBinaryBase64={() => encodeBinaryBase64(state, profile)}
@@ -1054,6 +1103,21 @@ export const App: React.FC = () => {
           setState(decoded.state);
           saveToStorage(storage, decoded.state, decoded.profile);
           sfx.play('click');
+        }}
+        onRestoreAutoBackup={() => {
+          const backup = loadBackupFromStorage(storage);
+          if (!backup) {
+            return { ok: false, message: 'No rolling auto-backup snapshot found yet.' };
+          }
+          setState(backup.state);
+          setProfile(backup.profile);
+          saveToStorage(storage, backup.state, backup.profile);
+          setShowSetup(false);
+          sfx.play('click');
+          return {
+            ok: true,
+            message: `Restored rolling backup cleanly to Q${backup.state.quarter} (${backup.state.seedCode})!`,
+          };
         }}
         onTogglePerfHud={() => setPerfHudOpen((o) => !o)}
         onSetViewMode={handleSetViewMode}

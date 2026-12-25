@@ -14,7 +14,7 @@ function renderDeltaChips(ch: EventChoice) {
   const imm = ch.immediate;
   if (imm.cashM) {
     chips.push({
-      text: `${imm.cashM > 0 ? '+' : ''}$${imm.cashM}M Cash`,
+      text: `${imm.cashM > 0 ? '+' : '-'}$${Math.abs(imm.cashM)}M Cash`,
       tone: imm.cashM > 0 ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-500/20 text-amber-200',
     });
   }

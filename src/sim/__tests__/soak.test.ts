@@ -117,22 +117,28 @@ describe('Monte Carlo Balance Soak (10,000+ Headless Seeded Campaigns)', () => {
       expect(totalWins).toBeGreaterThan(500);
       expect(totalLosses).toBeGreaterThan(500);
 
-      // Cozy should be significantly easier than Mogul
+      // Milestone 8 RC1 Difficulty Target Bands: Cozy ~84-90%, Standard ~64-72%, Mogul ~28-38%
       const cozyRate = byDifficulty.cozy!.wins / byDifficulty.cozy!.games;
+      const standardRate = byDifficulty.standard!.wins / byDifficulty.standard!.games;
       const mogulRate = byDifficulty.mogul!.wins / byDifficulty.mogul!.games;
-      expect(cozyRate).toBeGreaterThan(mogulRate);
+      expect(cozyRate).toBeGreaterThanOrEqual(0.84);
+      expect(cozyRate).toBeLessThanOrEqual(0.91);
+      expect(standardRate).toBeGreaterThanOrEqual(0.64);
+      expect(standardRate).toBeLessThanOrEqual(0.72);
+      expect(mogulRate).toBeGreaterThanOrEqual(0.28);
+      expect(mogulRate).toBeLessThanOrEqual(0.38);
 
       // Balanced strategy should outperform reckless Greedy Node-Rusher
       const balancedRate = byStrategy.balanced!.wins / byStrategy.balanced!.games;
       const greedyRate = byStrategy.greedy_expansion!.wins / byStrategy.greedy_expansion!.games;
       expect(balancedRate).toBeGreaterThan(greedyRate);
 
-      // No single region dominates > 2x another region
+      // Tight regional equilibrium: no single region dominates > 1.4x another region
       const regionRates = Object.values(byRegion).map((r) => r.wins / r.games);
       const minRegionRate = Math.min(...regionRates);
       const maxRegionRate = Math.max(...regionRates);
-      expect(minRegionRate).toBeGreaterThan(0.05);
-      expect(maxRegionRate / minRegionRate).toBeLessThan(2.0);
+      expect(minRegionRate).toBeGreaterThan(0.3);
+      expect(maxRegionRate / minRegionRate).toBeLessThanOrEqual(1.4);
     },
     90000,
   );
