@@ -1,5 +1,5 @@
 import React from 'react';
-import { FastForward, HelpCircle, Play } from 'lucide-react';
+import { FastForward, HelpCircle, Play, SkipForward } from 'lucide-react';
 import { BUILDING_LIST } from '../sim/buildings';
 import { getEffectiveBuildCostM } from '../sim/engine';
 import type { BuildingType, GameState } from '../sim/types';
@@ -12,6 +12,7 @@ interface BuildDockProps {
   onOpenFabipedia: (entryId: string) => void;
   onNextQuarter: () => void;
   onAdvance4: () => void;
+  onAutoStep: () => void;
 }
 
 export const BuildDock: React.FC<BuildDockProps> = ({
@@ -22,6 +23,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   onOpenFabipedia,
   onNextQuarter,
   onAdvance4,
+  onAutoStep,
 }) => {
   const blocked = state.status !== 'playing' || Boolean(state.pendingEvent);
 
@@ -92,17 +94,28 @@ export const BuildDock: React.FC<BuildDockProps> = ({
         })}
       </div>
 
-      {/* Turn Controls */}
-      <div className="flex shrink-0 items-center gap-2">
+      {/* Turn Controls (+1 / +4 / Auto-Step-Until-Alert) */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          disabled={blocked}
+          onClick={onAutoStep}
+          title="Auto-step up to 8 quarters, pausing on Event, Crisis Radar, Tech Ready, or Bottleneck"
+          className="flex min-h-[46px] items-center justify-center gap-1 rounded-xl border border-violet-400/45 bg-violet-950/60 px-2.5 text-xs font-bold text-violet-200 transition hover:border-violet-300 disabled:opacity-40"
+        >
+          <SkipForward className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">Auto</span>
+        </button>
+
         <button
           type="button"
           disabled={blocked}
           onClick={onAdvance4}
           title="Simulate up to 4 quarters (pauses on events)"
-          className="flex min-h-[46px] items-center justify-center gap-1 rounded-xl border border-slate-600/80 bg-slate-900/90 px-3 text-xs font-bold text-slate-200 transition hover:border-cyan-400 disabled:opacity-40"
+          className="flex min-h-[46px] items-center justify-center gap-1 rounded-xl border border-slate-600/80 bg-slate-900/90 px-2.5 text-xs font-bold text-slate-200 transition hover:border-cyan-400 disabled:opacity-40"
         >
           <FastForward className="h-3.5 w-3.5" />
-          +4 Qtrs
+          +4Q
         </button>
 
         <button

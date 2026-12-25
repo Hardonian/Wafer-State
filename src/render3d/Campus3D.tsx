@@ -48,6 +48,18 @@ interface Campus3DProps {
   captureTrigger?: number;
   onTileClick: (x: number, y: number) => void;
   onTileHover?: (tile: { x: number; y: number } | null) => void;
+  onEquipFix?: (type: BuildingType) => void;
+  onFrameMetrics?: (frameMs: number) => void;
+}
+
+interface RoofBadge {
+  key: string;
+  left: number;
+  top: number;
+  glyph: string;
+  label: string;
+  fixType: BuildingType;
+  tone: 'danger' | 'warn';
 }
 
 interface ProjectedPopup {
@@ -76,10 +88,13 @@ export const Campus3D: React.FC<Campus3DProps> = ({
   captureTrigger = 0,
   onTileClick,
   onTileHover,
+  onEquipFix,
+  onFrameMetrics,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
   const [popups, setPopups] = useState<ProjectedPopup[]>([]);
+  const [roofBadges, setRoofBadges] = useState<RoofBadge[]>([]);
   const [hoverLabel, setHoverLabel] = useState<{
     left: number;
     top: number;
@@ -104,6 +119,8 @@ export const Campus3D: React.FC<Campus3DProps> = ({
   clickCbRef.current = onTileClick;
   const hoverCbRef = useRef(onTileHover);
   hoverCbRef.current = onTileHover;
+  const frameCbRef = useRef(onFrameMetrics);
+  frameCbRef.current = onFrameMetrics;
 
   const camTargetRef = useRef({
     yaw: Math.PI * 0.23,
@@ -680,16 +697,29 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         }
       }
 
-      // Animate InstancedMesh 3D conduit flow pulses + miniature wafer FOUP shuttles (single draw call!)
+      // Animate InstancedMesh 3D conduit flow pulses + diegetic Mindustry backpressure!
       if (ctx3.flowInstanced && ctx3.flowParticles.length > 0) {
+        const r = st.resources;
+        const pwrStarved = r.powerSupplyMW < r.powerDemandMW;
+        const upwStarved = r.upwSupplyML < r.upwDemandML;
+        const packFull = r.packagingDemand > r.packagingCapacity * 1.05;
         const dummy = new THREE.Object3D();
         for (let i = 0; i < ctx3.flowParticles.length; i++) {
           const fp = ctx3.flowParticles[i]!;
-          fp.t = (fp.t + dt * fp.speed * motionScale) % 1;
+          const kind = fp.pipe.kind;
+          const speedMult =
+            (kind === 'power' && pwrStarved) || (kind === 'water' && upwStarved)
+              ? 0.22
+              : kind === 'wafer' && packFull
+                ? 0.14
+                : 1.0;
+          fp.t = (fp.t + dt * fp.speed * speedMult * motionScale) % 1;
+          // Physical backpressure bunching on overhead wafer rail when Packaging is full
+          const effT = kind === 'wafer' && packFull ? 0.56 + fp.t * 0.36 : fp.t;
           const pts = fp.pipe.points;
           if (pts.length === 3 && pts[0] && pts[1] && pts[2]) {
-            if (fp.t < 0.5) dummy.position.lerpVectors(pts[0], pts[1], fp.t * 2);
-            else dummy.position.lerpVectors(pts[1], pts[2], (fp.t - 0.5) * 2);
+            if (effT < 0.5) dummy.position.lerpVectors(pts[0], pts[1], effT * 2);
+            else dummy.position.lerpVectors(pts[1], pts[2], (effT - 0.5) * 2);
           }
           dummy.rotation.set(0, elapsed * 2.4 + i, 0);
           dummy.scale.setScalar(fp.scale);
@@ -798,18 +828,46 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         ctx3.beaconGroup.visible = false;
       }
 
-      // Hover ghost 3D preview
+      // Hover ghost 3D preview + glowing emerald Hover Adjacency Synergy Arcs!
       const hTile = ctx3.hoverTile;
       const wantsGhost = Boolean(hTile && !st.grid[hTile.y]?.[hTile.x]?.building);
       const nextGhostKey = wantsGhost && hTile ? `${toolRef.current}_${hTile.x}_${hTile.y}` : '';
       if (nextGhostKey !== ctx3.ghostKey) {
         ctx3.ghostKey = nextGhostKey;
+        disposeObject3D(ctx3.ghostGroup);
         ctx3.ghostGroup.clear();
         if (wantsGhost && hTile) {
           const dummyRig: AnimatedRig = { fans: [], lasers: [], crystals: [], dishes: [], wafers: [], halos: [] };
           const gMesh = createBuildingMesh3D(toolRef.current, 1, 'optimal', dummyRig, 0, true);
-          gMesh.position.copy(gridToWorld(hTile.x, hTile.y));
+          const pos = gridToWorld(hTile.x, hTile.y);
+          gMesh.position.copy(pos);
           ctx3.ghostGroup.add(gMesh);
+
+          // Draw bright emerald synergy arcs to orthogonal neighbors granting adjacency bonus
+          const synergies = new Set(BUILDINGS[toolRef.current].adjacencySynergies);
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            const nx = hTile.x + (dx ?? 0);
+            const ny = hTile.y + (dy ?? 0);
+            const nb = st.grid[ny]?.[nx]?.building;
+            if (nb && synergies.has(nb.type)) {
+              const nbPos = gridToWorld(nx, ny);
+              const arc = new THREE.QuadraticBezierCurve3(
+                new THREE.Vector3(pos.x, 0.9, pos.z),
+                new THREE.Vector3((pos.x + nbPos.x) / 2, 1.9, (pos.z + nbPos.z) / 2),
+                new THREE.Vector3(nbPos.x, 0.9, nbPos.z),
+              );
+              const line = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints(arc.getPoints(16)),
+                new THREE.LineBasicMaterial({ color: 0x34d399 }),
+              );
+              ctx3.ghostGroup.add(line);
+            }
+          }
         }
       }
 
@@ -817,6 +875,11 @@ export const Campus3D: React.FC<Campus3DProps> = ({
         ctx3.composer.render();
       } else {
         renderer.render(scene, camera);
+      }
+
+      // Report smoothed frame-time ms once every ~0.5s for Dev Perf HUD
+      if (Math.floor(elapsed * 2) !== Math.floor((elapsed - dt * motionScale) * 2)) {
+        frameCbRef.current?.(Number((dt * 1000).toFixed(1)));
       }
     };
 
@@ -1020,6 +1083,59 @@ export const Campus3D: React.FC<Campus3DProps> = ({
     ctx3.freightGroup.add(shuttle);
     ctx3.freightPulse = { mesh: shuttle, curve: freightCurve, t: 0 };
 
+    // Project diegetic Mindustry-inspired starved-input roof badges over strained/critical 3D buildings
+    if (containerRef.current) {
+      const w = containerRef.current.clientWidth;
+      const h = containerRef.current.clientHeight;
+      ctx3.camera.updateMatrixWorld();
+      const r = state.resources;
+      const nextBadges: RoofBadge[] = [];
+      for (let y = 0; y < GRID_ROWS; y++) {
+        for (let x = 0; x < GRID_COLS; x++) {
+          const b = state.grid[y]?.[x]?.building;
+          if (!b || b.health === 'optimal') continue;
+          if (nextBadges.length >= 4) break;
+          let glyph = '🔥';
+          let label = 'HOT';
+          let fixType: BuildingType = 'cooling_tower';
+          if (r.powerSupplyMW < r.powerDemandMW) {
+            glyph = '⚡';
+            label = 'NO PWR';
+            fixType = 'power_substation';
+          } else if (r.upwSupplyML < r.upwDemandML) {
+            glyph = '💧';
+            label = 'DRY UPW';
+            fixType = 'upw_plant';
+          } else if (r.coolingCapacity < r.thermalLoad) {
+            glyph = '🔥';
+            label = 'TOO HOT';
+            fixType = 'cooling_tower';
+          } else if (b.type === 'packaging_fab' && r.packagingDemand > r.packagingCapacity) {
+            glyph = '📦';
+            label = 'PACK FULL';
+            fixType = 'packaging_fab';
+          } else {
+            glyph = '💨';
+            label = 'DUSTY';
+            fixType = 'cleanroom_hepa';
+          }
+          const pos = gridToWorld(x, y);
+          pos.y = 1.65;
+          pos.project(ctx3.camera);
+          nextBadges.push({
+            key: `rb_${x}_${y}_${label}`,
+            left: Math.max(44, Math.min(w - 44, ((pos.x + 1) / 2) * w)),
+            top: Math.max(30, Math.min(h - 36, ((-pos.y + 1) / 2) * h)),
+            glyph,
+            label,
+            fixType,
+            tone: b.health === 'critical' ? 'danger' : 'warn',
+          });
+        }
+      }
+      setRoofBadges(nextBadges);
+    }
+
     // Floating 3D-projected feedback popups
     if (state.visualCues.length > 0 && containerRef.current) {
       const w = containerRef.current.clientWidth;
@@ -1078,6 +1194,25 @@ export const Campus3D: React.FC<Campus3DProps> = ({
           ))}
         </div>
       )}
+
+      {/* Clickable Diegetic Starved-Input Roof Badges (Mindustry-inspired bottleneck visibility) */}
+      {!photoMode &&
+        roofBadges.map((rb) => (
+          <button
+            key={rb.key}
+            type="button"
+            onClick={() => onEquipFix?.(rb.fixType)}
+            title={`Click to equip ${BUILDINGS[rb.fixType].nickname} to fix ${rb.label}`}
+            className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-md border px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold shadow-lg backdrop-blur-sm transition hover:scale-105 ${
+              rb.tone === 'danger'
+                ? 'border-rose-400/80 bg-rose-950/90 text-rose-100 animate-pulse'
+                : 'border-amber-400/80 bg-amber-950/90 text-amber-100'
+            }`}
+            style={{ left: rb.left, top: rb.top }}
+          >
+            {rb.glyph} {rb.label}
+          </button>
+        ))}
 
       {hoverLabel && (
         <div

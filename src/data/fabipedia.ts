@@ -992,6 +992,64 @@ export const FABIPEDIA_ENTRIES: FabipediaEntry[] = [
     didYouKnow:
       'International trade agreements like the Information Technology Agreement historically kept baseline tariffs on most finished semiconductors near 0%—making modern targeted export controls a historic shift.',
   },
+
+  // ==================== MILESTONE 7 REA DEEP-DIVE ENTRIES (4 -> 72 TOTAL) ====================
+  {
+    id: 'm7_thermal_throttling',
+    tab: 'tech',
+    title: 'Thermal Throttling & Chassis TDP',
+    nickname: 'Speed Limit When Overheating',
+    analogy:
+      'A sports car with a tiny radiator can hit 200 mph for ten seconds—then the engine computer cuts throttle so it doesn’t melt.',
+    howItWorks:
+      'Every laptop, smartphone, or AI server rack has a strict Thermal Design Power (TDP) cooling budget. When a chip’s voltage and clock speed exceed that cooling envelope, on-die thermal sensors automatically drop clock frequency (thermal throttling) to stay below ~95–105 °C.',
+    gameRule:
+      'In Silicon & SKUs, the live Bottleneck Inspector flags TDP throttling BEFORE tape-out. Cut clock/TDP, unlock Direct-to-Die Liquid Cooling, or recruit a Thermal Engineer to eliminate review penalties.',
+    didYouKnow:
+      'Dynamic power scales with the square of voltage (P ∝ C·V²·f), so pushing the last 10% of clock speed can easily demand 30–40% more electricity and heat!',
+  },
+  {
+    id: 'm7_driver_ecosystem',
+    tab: 'silicon_supply',
+    title: 'Drivers, Compilers & Software Ecosystem',
+    nickname: 'Teaching Apps to Speak Silicon',
+    analogy:
+      'A brand-new super-fast kitchen is useless if the recipes are written in a language the chefs can’t read—drivers and compilers translate software into blazing silicon speed.',
+    howItWorks:
+      'Real-world CPU/GPU benchmark performance depends heavily on kernel compilers, memory schedulers, and hardware drivers that keep compute units fed without stalling on memory or crashing apps.',
+    gameRule:
+      'Driver Readiness (52%–100%) scales with unlocked R&D technologies and jumps +24% when you recruit the AI/Tensor Compiler Lead—directly lifting press reviews and SKU revenue.',
+    didYouKnow:
+      'Major GPU and AI accelerator companies frequently employ more software, compiler, and driver engineers than physical transistor layout designers!',
+  },
+  {
+    id: 'm7_brinkmanship_thresholds',
+    tab: 'events',
+    title: 'Brinkmanship Thresholds & Leverage',
+    nickname: 'Red Lines on the Diplomacy Clock',
+    analogy:
+      'Escalation isn’t a gentle ramp—it’s a staircase with creaky alarm steps. Crossing each threshold unlocks tougher sanctions until trade lanes slam shut.',
+    howItWorks:
+      'Export-control regimes escalate in discrete tiers: informal watchlists, tariff surcharges, dual-use licensing freezes, and full multilateral embargoes. Diplomatic backchannels and pre-built supply resilience let foundries defuse crises before hitting redlines.',
+    gameRule:
+      'Watch the labeled notches on Tension (25/45/70/90) and Audit Heat (30/58/85), read the 1-quarter Crisis Radar, and unlock 3rd conditional Leverage choices on Event Cards using Tech, Trade Ministers, or Honeytraps.',
+    didYouKnow:
+      'Industrial trade ministries often publish 60-to-90-day public comment windows before new semiconductor export rules take effect, giving prepared manufacturers a brief window to reconfigure supply lanes.',
+  },
+  {
+    id: 'm7_deterministic_kernel',
+    tab: 'tech',
+    title: 'Deterministic Simulation & CRC32 Checksums',
+    nickname: 'Bit-Exact Digital Fingerprints',
+    analogy:
+      'Like sealing a flight-recorder black box with a mathematical wax stamp—if even a single digit changes inside a replay file, the stamp immediately breaks.',
+    howItWorks:
+      'Wafer State packs its 8×6 campus into contiguous Float32/Uint16/Uint8 typed arrays and signs binary replay snapshots (WFS1 format) with an IEEE 802.3 CRC32 checksum plus an FNV-1a state hash for exact deterministic verification.',
+    gameRule:
+      'Enable the Perf/Checksum HUD in Settings (or press P) to inspect live tick latency (ms), typed-array buffer size, 3D FPS, Rollback 1 Quarter, and tamper-checked WFS1 binary replay export/import!',
+    didYouKnow:
+      'Real wafer fabrication equipment uses CRC checksums on every SECS/GEM factory telemetry packet so electrical noise inside a cleanroom can never corrupt a lithography exposure recipe.',
+  },
 ];
 
 export const FABIPEDIA_BY_ID: Record<string, FabipediaEntry> = Object.fromEntries(

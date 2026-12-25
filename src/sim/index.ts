@@ -24,6 +24,7 @@ export * from './rivalAI';
 export * from './scenarios';
 export * from './chronicle';
 export * from './mods';
+export * from './kernel';
 export * from './save';
 export * from './advisor';
 export * from './engine';

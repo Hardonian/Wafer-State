@@ -132,6 +132,7 @@ export function stepRivalAIQuarter(params: {
   rngState: number;
   playerAuditHeat: number;
   playerMarketShare: number;
+  difficulty?: 'cozy' | 'standard' | 'mogul';
   honeytrapActive: boolean;
   nonPoachActive: boolean;
   doctrineOverrides?: Record<string, RivalDoctrine>;
@@ -192,10 +193,12 @@ export function stepRivalAIQuarter(params: {
       }
     }
 
-    // Only materialize significant moves (top-scoring corps each quarter)
+    // Mogul rivals actively apply stronger price-war & poaching pressure so late game stays tense!
+    const actThreshold =
+      params.difficulty === 'mogul' ? 0.56 : params.difficulty === 'cozy' ? 0.28 : 0.42;
     const rActChance = nextRngStep(rng);
     rng = rActChance.nextState;
-    if (rActChance.value > 0.42) continue;
+    if (rActChance.value > actThreshold) continue;
 
     let item: WorldWireItem | null = null;
     if (bestAction === 'expand_capacity') {

@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { HelpCircle, Newspaper, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { HelpCircle, Newspaper, Radar, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { MACRO_PHASES, type MacroEconomyState } from '../sim/macro';
 import type { WorldWireItem } from '../sim/rivalAI';
+import type { UpcomingCrisisTelegraph } from '../sim/types';
 
 interface WorldWireBarProps {
   macro: MacroEconomyState;
   worldWire: readonly WorldWireItem[];
+  upcomingCrisis: UpcomingCrisisTelegraph | null;
   onOpenFabipedia: (entryId: string) => void;
   onOpenEmpire: () => void;
 }
@@ -13,6 +15,7 @@ interface WorldWireBarProps {
 export const WorldWireBar: React.FC<WorldWireBarProps> = ({
   macro,
   worldWire,
+  upcomingCrisis,
   onOpenFabipedia,
   onOpenEmpire,
 }) => {
@@ -47,6 +50,17 @@ export const WorldWireBar: React.FC<WorldWireBarProps> = ({
             Forecast: <strong className="text-slate-200">{nextSpec.nickname}</strong> (
             {macro.forecastConfidencePct}% conf)
           </span>
+
+          {/* Mindustry-inspired Early-Warning Crisis Radar Telegraph */}
+          {upcomingCrisis && (
+            <span
+              title={`Incoming in ${upcomingCrisis.etaQuarters} quarter: ${upcomingCrisis.counterHint}`}
+              className="flex items-center gap-1 rounded-full border border-rose-400/60 bg-rose-950/70 px-2 py-0.5 font-mono text-[10px] font-extrabold text-rose-200 animate-pulse"
+            >
+              <Radar className="h-3 w-3 text-rose-300" />
+              Radar: {upcomingCrisis.title.split(' ').slice(0, 3).join(' ')} ({upcomingCrisis.etaQuarters}q)
+            </span>
+          )}
         </div>
 
         {/* Top 2-3 High-Signal World Wire Rival Headlines */}

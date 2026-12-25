@@ -130,11 +130,13 @@ export interface EventChoice {
   description: string;
   immediateText: string;
   delayedText?: string;
+  conditionBadge?: string;
   immediate: {
     cashM?: number;
     rd?: number;
     tension?: number;
     marketShare?: number;
+    auditHeat?: number;
   };
   ongoing?: {
     label: string;
@@ -142,6 +144,14 @@ export interface EventChoice {
     delayQuarters?: number;
     modifiers: EffectModifiers;
   };
+}
+
+export interface UpcomingCrisisTelegraph {
+  eventId: string;
+  title: string;
+  category: GameEvent['category'];
+  etaQuarters: number;
+  counterHint: string;
 }
 
 export interface GameEvent {
@@ -294,4 +304,10 @@ export interface GameState {
   quartersLimit: number;
   chronicle: ChronicleSnapshot[];
   activeModPack?: CustomModPack | null;
+
+  // Milestone 7: REA Crisis Radar, Bridge Credit & Kernel Perf Telemetry
+  upcomingCrisis: UpcomingCrisisTelegraph | null;
+  bridgeLoanTaken: boolean;
+  bridgeLoanQuartersLeft: number;
+  lastTickMs: number;
 }

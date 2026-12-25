@@ -20,6 +20,9 @@ export interface ComputeClassSpec {
   defaultMemory: MemoryTier;
   defaultLayout: PackagingLayout;
   defaultTdpWatts: number;
+  segmentCoolingEnvelopeW: number; // Real-world cooling ceiling for buyer devices (laptop/server/sat)
+  defaultClockGhz: number;
+  defaultCoreCount: number;
   baseMsrpUsd: number;
   demandVolumeWeight: number;
   marginMultiplier: number;
@@ -38,7 +41,10 @@ export const COMPUTE_CLASSES: Record<ComputeClassId, ComputeClassSpec> = {
     baseDieAreaMm2: 680,
     defaultMemory: 'hbm3e_class',
     defaultLayout: 'interposer_2_5d',
-    defaultTdpWatts: 700,
+    defaultTdpWatts: 620,
+    segmentCoolingEnvelopeW: 650,
+    defaultClockGhz: 2.4,
+    defaultCoreCount: 128,
     baseMsrpUsd: 24000,
     demandVolumeWeight: 1.0,
     marginMultiplier: 1.48,
@@ -53,7 +59,10 @@ export const COMPUTE_CLASSES: Record<ComputeClassId, ComputeClassSpec> = {
     baseDieAreaMm2: 520,
     defaultMemory: 'hbm3e_class',
     defaultLayout: 'chiplet_3d',
-    defaultTdpWatts: 480,
+    defaultTdpWatts: 460,
+    segmentCoolingEnvelopeW: 520,
+    defaultClockGhz: 2.2,
+    defaultCoreCount: 96,
     baseMsrpUsd: 16500,
     demandVolumeWeight: 1.15,
     marginMultiplier: 1.32,
@@ -68,7 +77,10 @@ export const COMPUTE_CLASSES: Record<ComputeClassId, ComputeClassSpec> = {
     baseDieAreaMm2: 260,
     defaultMemory: 'gddr_class',
     defaultLayout: 'chiplet_3d',
-    defaultTdpWatts: 185,
+    defaultTdpWatts: 175,
+    segmentCoolingEnvelopeW: 210,
+    defaultClockGhz: 4.8,
+    defaultCoreCount: 32,
     baseMsrpUsd: 680,
     demandVolumeWeight: 1.4,
     marginMultiplier: 1.08,
@@ -84,10 +96,13 @@ export const COMPUTE_CLASSES: Record<ComputeClassId, ComputeClassSpec> = {
     defaultMemory: 'gddr_class',
     defaultLayout: 'monolithic',
     defaultTdpWatts: 12,
+    segmentCoolingEnvelopeW: 16,
+    defaultClockGhz: 3.4,
+    defaultCoreCount: 12,
     baseMsrpUsd: 145,
     demandVolumeWeight: 2.1,
     marginMultiplier: 0.96,
-    summary: 'Tiny ultra-low-power die with super-high wafer yield and massive global unit volume.',
+    summary: 'Tiny ultra-low-power die with super-high wafer yield and massive global unit volume. Pushing clock/TDP throttles thin phones!',
     fabipediaId: 'm4_sku_lifecycle',
   },
   defense_rad_hard: {
@@ -98,7 +113,10 @@ export const COMPUTE_CLASSES: Record<ComputeClassId, ComputeClassSpec> = {
     baseDieAreaMm2: 190,
     defaultMemory: 'gddr_class',
     defaultLayout: 'monolithic',
-    defaultTdpWatts: 45,
+    defaultTdpWatts: 42,
+    segmentCoolingEnvelopeW: 55,
+    defaultClockGhz: 2.8,
+    defaultCoreCount: 16,
     baseMsrpUsd: 9500,
     demandVolumeWeight: 0.72,
     marginMultiplier: 1.55,
@@ -114,7 +132,10 @@ export const COMPUTE_CLASSES: Record<ComputeClassId, ComputeClassSpec> = {
     baseDieAreaMm2: 340,
     defaultMemory: 'hbm4_class',
     defaultLayout: 'chiplet_3d',
-    defaultTdpWatts: 220,
+    defaultTdpWatts: 210,
+    segmentCoolingEnvelopeW: 250,
+    defaultClockGhz: 3.0,
+    defaultCoreCount: 64,
     baseMsrpUsd: 38000,
     demandVolumeWeight: 0.65,
     marginMultiplier: 1.75,
@@ -155,5 +176,7 @@ export interface SiliconArchitecture {
   layout: PackagingLayout;
   memoryTier: MemoryTier;
   tdpWatts: number;
+  clockGhz?: number;
+  coreCount?: number;
   launchedQuarter: number;
 }

@@ -16,7 +16,19 @@ import {
   stepCorporationsQuarter,
 } from './corps';
 import { DEFENSE_TIERS } from './defense_space';
-import { EVENT_BY_ID, GAME_EVENTS } from './events';
+import {
+  EVENT_BY_ID,
+  GAME_EVENTS,
+  getConditionalEventChoice,
+  getCrisisCounterHint,
+} from './events';
+import {
+  SHARED_KERNEL_BUFFER,
+  evaluatePackedCampusKernel,
+  healthCodeToLabel,
+  packGridIntoBuffer,
+  stampKernelTileHealth,
+} from './kernel';
 import { TRANSIT_LANES, createInitialLogistics, stepLogisticsQuarter } from './logistics';
 import {
   createInitialMacroEconomy,
@@ -228,128 +240,84 @@ export function evaluateCampus(state: GameState): {
         ? 0.96
         : 1.0;
 
-  let powerSupplyMW = BASE_GRID_POWER_MW * region.modifiers.powerMultiplier * tech.powerSupplyMultiplier * eff.powerSupplyMultiplier;
-  let powerDemandMW = 0;
-  let upwSupplyML = BASE_UPW_ML * region.modifiers.upwMultiplier * tech.upwEfficiencyMultiplier * eff.upwSupplyMultiplier * corpBonus.upwMult * sciBonus.upwMult;
-  let upwDemandML = 0;
-  let coolingCapacity = BASE_COOLING_CAP * region.modifiers.coolingMultiplier * tech.coolingMultiplier * eff.coolingMultiplier * sciBonus.coolingMult;
-  let thermalLoad = 0;
-  let packagingCapacity = BASE_PACKAGING_CAP * tech.packagingMultiplier * corpBonus.packagingMult * sciBonus.packagingMult;
-  let cleanroomScore = BASE_CLEANROOM_SCORE + tech.cleanroomBonus;
-  let metrologyCoverage = 0;
-  let talentSkill = region.startingTalent + tech.talentBonus;
-  let waferStarts = 0;
-  let rdPerQuarter = 3 + corpBonus.bonusRdPerQuarter + sciBonus.bonusRd; // baseline engineering drift
-  let upkeepM = sciBonus.salaryM + laneSpec.costPerQuarterM * 0.5 + supplyMod.carryingAndSpotDeltaM;
-  let tensionRelief = 0;
-  let adjacencyYieldSum = 0;
-  let lithoCount = 0;
+  const basePowerSupplyMW =
+    BASE_GRID_POWER_MW *
+    region.modifiers.powerMultiplier *
+    tech.powerSupplyMultiplier *
+    eff.powerSupplyMultiplier;
+  const baseUpwSupplyML =
+    BASE_UPW_ML *
+    region.modifiers.upwMultiplier *
+    tech.upwEfficiencyMultiplier *
+    eff.upwSupplyMultiplier *
+    corpBonus.upwMult *
+    sciBonus.upwMult;
+  const baseCoolingCap =
+    BASE_COOLING_CAP *
+    region.modifiers.coolingMultiplier *
+    tech.coolingMultiplier *
+    eff.coolingMultiplier *
+    sciBonus.coolingMult;
+  const basePackagingCap =
+    BASE_PACKAGING_CAP * tech.packagingMultiplier * corpBonus.packagingMult * sciBonus.packagingMult;
+  const baseCleanroomScore = BASE_CLEANROOM_SCORE + tech.cleanroomBonus;
+  const baseTalentSkill = region.startingTalent + tech.talentBonus;
+  const baseRdPerQuarter = 3 + corpBonus.bonusRdPerQuarter + sciBonus.bonusRd;
+  const loanServiceM =
+    state.bridgeLoanQuartersLeft > 0
+      ? Number((15 + (state.macro?.interestRatePct ?? 4) * 1.1).toFixed(1))
+      : 0;
+  const baseUpkeepM =
+    sciBonus.salaryM + laneSpec.costPerQuarterM * 0.5 + supplyMod.carryingAndSpotDeltaM + loanServiceM;
 
-  // First pass: clone grid & compute adjacency bonuses + aggregate resources
-  const updatedGrid: GridTile[][] = state.grid.map((row) =>
-    row.map((tile) => ({
-      ...tile,
-      building: tile.building ? { ...tile.building } : null,
-    })),
-  );
+  // Packed contiguous typed-array kernel pass (zero per-tile array/object churn!)
+  packGridIntoBuffer(state.grid, SHARED_KERNEL_BUFFER);
+  const k = evaluatePackedCampusKernel(SHARED_KERNEL_BUFFER, {
+    nodeOrder: node.order,
+    basePowerSupplyMW,
+    baseUpwSupplyML,
+    baseCoolingCap,
+    baseCleanroomScore,
+    basePackagingCap,
+    baseTalentSkill,
+    baseRdPerQuarter,
+    baseUpkeepM,
+    powerSupplyMult:
+      region.modifiers.powerMultiplier * tech.powerSupplyMultiplier * eff.powerSupplyMultiplier,
+    upwSupplyMult:
+      region.modifiers.upwMultiplier *
+      tech.upwEfficiencyMultiplier *
+      eff.upwSupplyMultiplier *
+      corpBonus.upwMult *
+      sciBonus.upwMult,
+    coolingSupplyMult:
+      region.modifiers.coolingMultiplier *
+      tech.coolingMultiplier *
+      eff.coolingMultiplier *
+      sciBonus.coolingMult,
+    packagingSupplyMult:
+      tech.packagingMultiplier * corpBonus.packagingMult * sciBonus.packagingMult,
+    waferOutputMult: corpBonus.waferOutputMult,
+    upkeepMult:
+      region.modifiers.upkeepMultiplier * diff.upkeepMultiplier * corpBonus.upkeepMult,
+  });
 
-  for (let y = 0; y < GRID_ROWS; y++) {
-    const row = updatedGrid[y];
-    if (!row) continue;
-    for (let x = 0; x < GRID_COLS; x++) {
-      const tile = row[x];
-      if (!tile || !tile.building) continue;
-      const b = tile.building;
-      const def = BUILDINGS[b.type];
-      const scale = getLevelScale(b.level);
-      const nbs = getNeighbors(updatedGrid, x, y);
-
-      const synergyMatches = nbs.filter((n) => def.adjacencySynergies.includes(n.type)).length;
-      const padMatch =
-        (b.type === 'upw_plant' && tile.padBonus === 'aquifer') ||
-        (b.type === 'cooling_tower' && tile.padBonus === 'geothermal_cool') ||
-        (b.type === 'power_substation' && tile.padBonus === 'grid_trunk') ||
-        ((b.type === 'litho_bay' || b.type === 'cleanroom_hepa') &&
-          tile.padBonus === 'clean_foundation');
-
-      const adjBonus = Math.min(0.32, synergyMatches * 0.08 + (padMatch ? 0.12 : 0));
-      b.adjacencyBonus = Number(adjBonus.toFixed(2));
-
-      // Power
-      if (def.powerMW > 0) {
-        powerSupplyMW +=
-          def.powerMW *
-          scale *
-          (1 + adjBonus) *
-          region.modifiers.powerMultiplier *
-          tech.powerSupplyMultiplier *
-          eff.powerSupplyMultiplier;
-      } else if (def.powerMW < 0) {
-        const nodeFactor = b.type === 'litho_bay' ? node.powerScale : 1;
-        powerDemandMW += Math.abs(def.powerMW) * scale * nodeFactor;
-      }
-
-      // UPW Water
-      if (def.upwML > 0) {
-        upwSupplyML +=
-          def.upwML *
-          scale *
-          (1 + adjBonus) *
-          region.modifiers.upwMultiplier *
-          tech.upwEfficiencyMultiplier *
-          eff.upwSupplyMultiplier;
-      } else if (def.upwML < 0) {
-        const nodeFactor = b.type === 'litho_bay' ? node.upwScale : 1;
-        upwDemandML += Math.abs(def.upwML) * scale * nodeFactor;
-      }
-
-      // Thermal
-      if (def.thermal > 0) {
-        coolingCapacity +=
-          def.thermal *
-          scale *
-          (1 + adjBonus) *
-          region.modifiers.coolingMultiplier *
-          tech.coolingMultiplier *
-          eff.coolingMultiplier;
-      } else if (def.thermal < 0) {
-        const nodeFactor = b.type === 'litho_bay' ? node.thermalScale : 1;
-        const coolNeighbors = nbs.filter((n) => n.type === 'cooling_tower').length;
-        const localCoolRelief = Math.max(0.7, 1 - coolNeighbors * 0.12);
-        thermalLoad += Math.abs(def.thermal) * scale * nodeFactor * localCoolRelief;
-      }
-
-      // Cleanroom, metrology, talent, wafers, packaging, R&D, tension relief
-      if (def.cleanroomBoost > 0) {
-        cleanroomScore += def.cleanroomBoost * scale * (1 + adjBonus * 0.5);
-      }
-      if (def.metrologyBoost > 0) {
-        metrologyCoverage += def.metrologyBoost * scale * (1 + adjBonus * 0.5);
-      }
-      if (def.talentBoost > 0) {
-        talentSkill += def.talentBoost * scale * (1 + adjBonus * 0.4);
-      }
-      if (def.waferOutput > 0) {
-        lithoCount++;
-        waferStarts += def.waferOutput * scale * (1 + adjBonus * 0.65) * corpBonus.waferOutputMult;
-        adjacencyYieldSum += adjBonus;
-      }
-      if (def.packagingOutput > 0) {
-        packagingCapacity += def.packagingOutput * scale * (1 + adjBonus * 0.65) * tech.packagingMultiplier * corpBonus.packagingMult * sciBonus.packagingMult;
-      }
-      if (def.rdOutput > 0) {
-        rdPerQuarter += def.rdOutput * scale * (1 + adjBonus * 0.5);
-      }
-      if (def.tensionRelief > 0) {
-        tensionRelief += def.tensionRelief * scale * (1 + adjBonus * 0.4);
-      }
-
-      upkeepM += def.upkeepM * (1 + (b.level - 1) * 0.52) * region.modifiers.upkeepMultiplier * diff.upkeepMultiplier * corpBonus.upkeepMult;
-    }
-  }
-
-  talentSkill = clamp(talentSkill, 15, 100);
-  cleanroomScore = clamp(cleanroomScore, 0, 120);
+  const powerSupplyMW = k.powerSupplyMW;
+  const powerDemandMW = k.powerDemandMW;
+  const upwSupplyML = k.upwSupplyML;
+  const upwDemandML = k.upwDemandML;
+  const coolingCapacity = k.coolingCapacity;
+  const thermalLoad = k.thermalLoad;
+  const packagingCapacity = k.packagingCapacity;
+  let cleanroomScore = clamp(k.cleanroomScore, 0, 120);
+  const metrologyCoverage = k.metrologyCoverage;
+  let talentSkill = clamp(k.talentSkill, 15, 100);
+  const waferStarts = k.waferStarts;
+  let rdPerQuarter = k.rdPerQuarter;
+  const upkeepM = k.upkeepM;
+  const tensionRelief = k.tensionRelief;
+  const adjacencyYieldSum = k.adjacencyYieldSum;
+  const lithoCount = k.lithoCount;
 
   // R&D scales with region, talent, tech, difficulty, defense clearance penalty, and active effects
   const talentRdScale = 0.8 + (talentSkill / 100) * 0.45;
@@ -468,36 +436,41 @@ export function evaluateCampus(state: GameState): {
     macroMod.tensionBias -
     tensionRelief;
 
-  // Assign per-tile health status for 3D visual halos & sparks
+  // Stamp per-tile health in contiguous typed array & sync lightweight grid view
+  stampKernelTileHealth(
+    SHARED_KERNEL_BUFFER,
+    powerAdequacyRatio,
+    upwAdequacyRatio,
+    thermalMarginRatio,
+    packagingRatio,
+    cleanroomScore,
+    node.targetCleanroom,
+  );
+
+  const updatedGrid: GridTile[][] = new Array(GRID_ROWS);
   for (let y = 0; y < GRID_ROWS; y++) {
-    const row = updatedGrid[y];
-    if (!row) continue;
+    const srcRow = state.grid[y]!;
+    const outRow: GridTile[] = new Array(GRID_COLS);
+    const rowOff = y * GRID_COLS;
     for (let x = 0; x < GRID_COLS; x++) {
-      const b = row[x]?.building;
-      if (!b) continue;
-      if (powerAdequacyRatio < 0.95 && b.type !== 'power_substation') {
-        b.health = 'critical';
-      } else if (
-        upwAdequacyRatio < 0.92 &&
-        (b.type === 'litho_bay' || b.type === 'cooling_tower' || b.type === 'packaging_fab')
-      ) {
-        b.health = 'critical';
-      } else if (
-        thermalMarginRatio < 0.95 &&
-        (b.type === 'litho_bay' || b.type === 'power_substation' || b.type === 'packaging_fab')
-      ) {
-        b.health = thermalMarginRatio < 0.8 ? 'critical' : 'strained';
-      } else if (
-        b.type === 'packaging_fab' &&
-        packagingDemand > packagingCapacity * 1.1
-      ) {
-        b.health = 'strained';
-      } else if (b.type === 'litho_bay' && cleanroomScore < node.targetCleanroom - 8) {
-        b.health = 'strained';
+      const t = srcRow[x]!;
+      const idx = rowOff + x;
+      if (t.building) {
+        const nextHealth = healthCodeToLabel(SHARED_KERNEL_BUFFER.health[idx]!);
+        const nextAdj = SHARED_KERNEL_BUFFER.adjacencyBps[idx]! / 10000;
+        if (t.building.health === nextHealth && t.building.adjacencyBonus === nextAdj) {
+          outRow[x] = t;
+        } else {
+          outRow[x] = {
+            ...t,
+            building: { ...t.building, health: nextHealth, adjacencyBonus: nextAdj },
+          };
+        }
       } else {
-        b.health = 'optimal';
+        outRow[x] = t;
       }
     }
+    updatedGrid[y] = outRow;
   }
 
   return {
@@ -788,6 +761,12 @@ export function createInitialState(options: CreateGameOptions): GameState {
     quartersLimit,
     chronicle: [],
     activeModPack: options.modPack ?? null,
+
+    // Milestone 7: REA Crisis Radar, Bridge Credit & Kernel Perf Telemetry
+    upcomingCrisis: null,
+    bridgeLoanTaken: false,
+    bridgeLoanQuartersLeft: 0,
+    lastTickMs: 0,
   };
 
   const evaluated = evaluateCampus(baseState);
@@ -1077,13 +1056,18 @@ export function researchTech(
 
 export function resolveEvent(
   state: GameState,
-  choiceIndex: 0 | 1,
+  choiceIndex: 0 | 1 | 2,
 ): { state: GameState; ok: boolean; error?: string } {
   if (!state.pendingEvent) return { state, ok: false, error: 'No pending event.' };
   const event = EVENT_BY_ID[state.pendingEvent.eventId];
   if (!event) return { state, ok: false, error: 'Event definition missing.' };
 
-  const choice = event.choices[choiceIndex];
+  const leverageChoice =
+    choiceIndex === 2 ? getConditionalEventChoice(event, state) : null;
+  if (choiceIndex === 2 && !leverageChoice) {
+    return { state, ok: false, error: 'Conditional leverage choice is not available.' };
+  }
+  const choice = choiceIndex === 2 ? leverageChoice! : event.choices[choiceIndex];
   const techAgg = getTechAggregate(state.unlockedTechs);
 
   // Dual-source tech softens supply-event negative cash/defect costs
@@ -1119,6 +1103,7 @@ export function resolveEvent(
     rdPoints: Number((state.rdPoints + (choice.immediate.rd ?? 0)).toFixed(1)),
     tension: clamp(state.tension + (choice.immediate.tension ?? 0), 0, 100),
     marketShare: clamp(state.marketShare + (choice.immediate.marketShare ?? 0), 1, 95),
+    auditHeat: clamp(state.auditHeat + (choice.immediate.auditHeat ?? 0), 0, 100),
     activeEffects: nextEffects,
     pendingEvent: null,
     unlockedFabipedia: fabUnlock.next,
@@ -1259,6 +1244,7 @@ function maybeDrawEvent(state: GameState): { eventId: string | null; nextRngStat
 export function advanceQuarter(state: GameState): GameState {
   if (state.status !== 'playing') return state;
   if (state.pendingEvent) return state; // Must resolve event first
+  const tStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   // 1. Evaluate current quarter output
   const evalNow = evaluateCampus(state);
@@ -1309,6 +1295,7 @@ export function advanceQuarter(state: GameState): GameState {
     rngState: rngCursor,
     playerAuditHeat: state.auditHeat,
     playerMarketShare: state.marketShare,
+    difficulty: state.difficulty,
     honeytrapActive: state.honeytrapQuarters > 0,
     nonPoachActive: state.nonPoachQuarters > 0,
     doctrineOverrides: state.activeModPack?.rivalDoctrines,
@@ -1434,10 +1421,42 @@ export function advanceQuarter(state: GameState): GameState {
     macro: macroStep.nextMacro,
     worldWire: aiStep.worldWire,
     rivalPriceWarDelta: aiStep.playerRevenueMultDelta,
+    bridgeLoanQuartersLeft: Math.max(0, state.bridgeLoanQuartersLeft - 1),
   };
 
-  const evDraw = maybeDrawEvent(draftBeforeEvent);
-  const triggeredEventId = evDraw.eventId;
+  // Mindustry-inspired 1-quarter Early-Warning Crisis Radar:
+  // If a crisis was telegraphed last quarter (eta === 1), it strikes now; otherwise roll a new 1-qtr radar warning!
+  let triggeredEventId: string | null = null;
+  let nextUpcomingCrisis = state.upcomingCrisis;
+  let postEventRng = draftBeforeEvent.rngState;
+
+  if (state.upcomingCrisis && state.upcomingCrisis.etaQuarters <= 1) {
+    triggeredEventId = state.upcomingCrisis.eventId;
+    nextUpcomingCrisis = null;
+  } else if (state.upcomingCrisis && state.upcomingCrisis.etaQuarters > 1) {
+    nextUpcomingCrisis = {
+      ...state.upcomingCrisis,
+      etaQuarters: state.upcomingCrisis.etaQuarters - 1,
+    };
+  } else {
+    const evDraw = maybeDrawEvent(draftBeforeEvent);
+    postEventRng = evDraw.nextRngState;
+    if (evDraw.eventId) {
+      const upcomingSpec = EVENT_BY_ID[evDraw.eventId];
+      if (upcomingSpec && nextQuarter <= 3) {
+        // Early game: fire directly on Q2-Q3 if drawn, or telegraph from Q4+
+        triggeredEventId = evDraw.eventId;
+      } else if (upcomingSpec) {
+        nextUpcomingCrisis = {
+          eventId: upcomingSpec.id,
+          title: upcomingSpec.title,
+          category: upcomingSpec.category,
+          etaQuarters: 1,
+          counterHint: getCrisisCounterHint(upcomingSpec.id),
+        };
+      }
+    }
+  }
   const triggeredEvent = triggeredEventId ? EVENT_BY_ID[triggeredEventId] : undefined;
 
   const activeWeather: GameState['activeWeather'] =
@@ -1460,8 +1479,9 @@ export function advanceQuarter(state: GameState): GameState {
   // 6. Re-evaluate next quarter's live projection after effect expiry & node maturity
   const postDraft: GameState = {
     ...draftBeforeEvent,
-    rngState: evDraw.nextRngState,
+    rngState: postEventRng,
     activeWeather,
+    upcomingCrisis: nextUpcomingCrisis,
     pendingEvent: triggeredEventId
       ? { eventId: triggeredEventId, quarter: nextQuarter }
       : null,
@@ -1511,6 +1531,7 @@ export function advanceQuarter(state: GameState): GameState {
     },
   ];
 
+  const tEnd = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const finalState: GameState = {
     ...postDraft,
     lowestCashM: Math.min(state.lowestCashM, nextCashM),
@@ -1520,6 +1541,7 @@ export function advanceQuarter(state: GameState): GameState {
     resources: evalNext.resources,
     yieldBreakdown: evalNext.yieldBreakdown,
     history: nextHistory,
+    lastTickMs: Number(Math.max(0.01, tEnd - tStart).toFixed(3)),
     lastSummary: {
       quarter: state.quarter,
       revenueM: res.revenueM,
@@ -1565,5 +1587,176 @@ export function enableEndlessMode(state: GameState): GameState {
     ...state,
     endlessMode: true,
     status: 'playing',
+  };
+}
+
+/**
+ * Hardware-Tycoon-inspired Emergency CapEx Bridge Loan (+$90M one-time restructuring lifeline)
+ * with quarterly debt service tied to live macro.interestRatePct.
+ */
+export function takeEmergencyBridgeLoan(
+  state: GameState,
+): { state: GameState; ok: boolean; message: string } {
+  if (state.status !== 'playing') return { state, ok: false, message: 'Campaign has ended.' };
+  if (state.bridgeLoanTaken) {
+    return { state, ok: false, message: 'Emergency Bridge Credit Line already used this campaign.' };
+  }
+  const rate = state.macro?.interestRatePct ?? 4.0;
+  const qtrPayment = Number((15 + rate * 1.1).toFixed(1));
+  const draft: GameState = {
+    ...state,
+    cashM: Number((state.cashM + 90).toFixed(1)),
+    bridgeLoanTaken: true,
+    bridgeLoanQuartersLeft: 6,
+    visualCues: [
+      {
+        id: `cue_loan_${state.quarter}`,
+        x: 2,
+        y: 2,
+        text: '+$90M Bridge Credit!',
+        tone: 'warning',
+        quarter: state.quarter,
+      },
+    ],
+  };
+  const ev = evaluateCampus(draft);
+  return {
+    ok: true,
+    message: `Secured +$90M CapEx Bridge Loan ($${qtrPayment}M/qtr repayment for 6 quarters at ${rate.toFixed(1)}% macro rate).`,
+    state: {
+      ...draft,
+      grid: ev.updatedGrid,
+      resources: ev.resources,
+      yieldBreakdown: ev.yieldBreakdown,
+    },
+  };
+}
+
+/**
+ * shapez-inspired Smart Auto-Step: advances up to maxQuarters, stopping cleanly on
+ * any Event, Crisis Radar warning, newly affordable Tech, open Launch Window, or utility deficit.
+ */
+export function advanceUntilAlert(
+  state: GameState,
+  maxQuarters = 8,
+): { state: GameState; quartersAdvanced: number; stopReason: string } {
+  let cur = state;
+  let ran = 0;
+  let stopReason = `Simulated ${maxQuarters} quarters`;
+
+  for (let i = 0; i < maxQuarters; i++) {
+    if (cur.status !== 'playing' || cur.pendingEvent) break;
+    const prevTechReady = cur.rdPoints;
+    cur = advanceQuarter(cur);
+    ran++;
+    if (cur.status !== 'playing') {
+      stopReason = 'Campaign ended';
+      break;
+    }
+    if (cur.pendingEvent) {
+      stopReason = 'Event requires decision';
+      break;
+    }
+    if (cur.upcomingCrisis) {
+      stopReason = `Radar: ${cur.upcomingCrisis.title} (${cur.upcomingCrisis.etaQuarters}q)`;
+      break;
+    }
+    const r = cur.resources;
+    if (
+      r.powerSupplyMW < r.powerDemandMW ||
+      r.upwSupplyML < r.upwDemandML ||
+      r.coolingCapacity < r.thermalLoad
+    ) {
+      stopReason = 'Utility bottleneck detected';
+      break;
+    }
+    if (cur.unlockedTechs.includes('space_leo_sat') && cur.launchWindowCountdown === 0) {
+      stopReason = 'Orbital Launch Window open!';
+      break;
+    }
+    if (prevTechReady < 28 && cur.rdPoints >= 28) {
+      stopReason = 'R&D breakthrough ready';
+      break;
+    }
+  }
+  return { state: cur, quartersAdvanced: ran, stopReason };
+}
+
+/**
+ * Reference un-packed JS campus evaluator preserved strictly for bit-exact parity testing
+ * and performance benchmarking against the packed typed-array kernel.
+ */
+export function evaluateCampusReferenceJS(state: GameState): {
+  powerSupplyMW: number;
+  powerDemandMW: number;
+  upwSupplyML: number;
+  upwDemandML: number;
+  coolingCapacity: number;
+  thermalLoad: number;
+  waferStarts: number;
+} {
+  const region = REGIONS[state.regionId];
+  const node = PROCESS_NODES[state.activeNode];
+  const tech = getTechAggregate(state.unlockedTechs);
+  const eff = getActiveEffectsAggregate(state.activeEffects);
+  const corpBonus = getOwnedCorpBonuses(state.corps ?? []);
+  const sciBonus = getScientistAggregates(state.scientists ?? []);
+
+  let powerSupplyMW =
+    BASE_GRID_POWER_MW * region.modifiers.powerMultiplier * tech.powerSupplyMultiplier * eff.powerSupplyMultiplier;
+  let powerDemandMW = 0;
+  let upwSupplyML =
+    BASE_UPW_ML * region.modifiers.upwMultiplier * tech.upwEfficiencyMultiplier * eff.upwSupplyMultiplier * corpBonus.upwMult * sciBonus.upwMult;
+  let upwDemandML = 0;
+  let coolingCapacity =
+    BASE_COOLING_CAP * region.modifiers.coolingMultiplier * tech.coolingMultiplier * eff.coolingMultiplier * sciBonus.coolingMult;
+  let thermalLoad = 0;
+  let waferStarts = 0;
+
+  for (let y = 0; y < GRID_ROWS; y++) {
+    for (let x = 0; x < GRID_COLS; x++) {
+      const tile = state.grid[y]?.[x];
+      const b = tile?.building;
+      if (!tile || !b) continue;
+      const def = BUILDINGS[b.type];
+      const scale = getLevelScale(b.level);
+      const nbs = getNeighbors(state.grid, x, y);
+      const syn = nbs.filter((n) => def.adjacencySynergies.includes(n.type)).length;
+      const padMatch =
+        (b.type === 'upw_plant' && tile.padBonus === 'aquifer') ||
+        (b.type === 'cooling_tower' && tile.padBonus === 'geothermal_cool') ||
+        (b.type === 'power_substation' && tile.padBonus === 'grid_trunk') ||
+        ((b.type === 'litho_bay' || b.type === 'cleanroom_hepa') && tile.padBonus === 'clean_foundation');
+      const adj = Math.min(0.32, syn * 0.08 + (padMatch ? 0.12 : 0));
+
+      if (def.powerMW > 0) {
+        powerSupplyMW += def.powerMW * scale * (1 + adj) * region.modifiers.powerMultiplier * tech.powerSupplyMultiplier * eff.powerSupplyMultiplier;
+      } else if (def.powerMW < 0) {
+        powerDemandMW += Math.abs(def.powerMW) * scale * (b.type === 'litho_bay' ? node.powerScale : 1);
+      }
+      if (def.upwML > 0) {
+        upwSupplyML += def.upwML * scale * (1 + adj) * region.modifiers.upwMultiplier * tech.upwEfficiencyMultiplier * eff.upwSupplyMultiplier * corpBonus.upwMult * sciBonus.upwMult;
+      } else if (def.upwML < 0) {
+        upwDemandML += Math.abs(def.upwML) * scale * (b.type === 'litho_bay' ? node.upwScale : 1);
+      }
+      if (def.thermal > 0) {
+        coolingCapacity += def.thermal * scale * (1 + adj) * region.modifiers.coolingMultiplier * tech.coolingMultiplier * eff.coolingMultiplier * sciBonus.coolingMult;
+      } else if (def.thermal < 0) {
+        const coolNb = nbs.filter((n) => n.type === 'cooling_tower').length;
+        thermalLoad += Math.abs(def.thermal) * scale * (b.type === 'litho_bay' ? node.thermalScale : 1) * Math.max(0.7, 1 - coolNb * 0.12);
+      }
+      if (def.waferOutput > 0) {
+        waferStarts += def.waferOutput * scale * (1 + adj * 0.65) * corpBonus.waferOutputMult;
+      }
+    }
+  }
+  return {
+    powerSupplyMW: Number(powerSupplyMW.toFixed(1)),
+    powerDemandMW: Number(powerDemandMW.toFixed(1)),
+    upwSupplyML: Number(upwSupplyML.toFixed(1)),
+    upwDemandML: Number(upwDemandML.toFixed(1)),
+    coolingCapacity: Number(coolingCapacity.toFixed(1)),
+    thermalLoad: Number(thermalLoad.toFixed(1)),
+    waferStarts: Number(waferStarts.toFixed(1)),
   };
 }

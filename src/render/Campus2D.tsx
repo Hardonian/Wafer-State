@@ -127,7 +127,7 @@ export const Campus2D: React.FC<Campus2DProps> = ({
         }
       }
 
-      // Colorblind-safe conduits: dashed power (amber), dotted UPW (cyan), solid wafer rail (violet)
+      // Colorblind-safe conduits with directional flow chevrons (shapez-inspired clarity)
       const bList: { x: number; y: number; type: BuildingType }[] = [];
       for (let y = 0; y < GRID_ROWS; y++) {
         for (let x = 0; x < GRID_COLS; x++) {
@@ -157,8 +157,33 @@ export const Campus2D: React.FC<Campus2DProps> = ({
         ctx.lineTo(bx, ay);
         ctx.lineTo(bx, by);
         ctx.stroke();
+        // Directional flow chevron at elbow midpoint
+        ctx.setLineDash([]);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(bx, ay, 2.8, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       };
+
+      // Hover Adjacency Synergy Preview Arcs in 2D Tactical mode
+      const hov = hoverRef.current;
+      if (hov && !st.grid[hov.y]?.[hov.x]?.building) {
+        const synergies = new Set(BUILDINGS[toolRef.current].adjacencySynergies);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nx = hov.x + (dx ?? 0);
+          const ny = hov.y + (dy ?? 0);
+          const nb = st.grid[ny]?.[nx]?.building;
+          if (nb && synergies.has(nb.type)) {
+            drawPipe(hov, { x: nx, y: ny }, 'rgba(52, 211, 153, 0.85)', [4, 4], 20);
+          }
+        }
+      }
 
       for (const src of bList) {
         if (src.type === 'power_substation') {

@@ -601,3 +601,105 @@ export const GAME_EVENTS: GameEvent[] = [
 export const EVENT_BY_ID: Record<string, GameEvent> = Object.fromEntries(
   GAME_EVENTS.map((e) => [e.id, e]),
 );
+
+/**
+ * Computes a dynamic 3rd "Imperial Leverage" choice when the player holds matching Tech,
+ * Trade Minister favor (>=25 Leverage), Defense Clearance, or active Counter-Intel Honeytrap.
+ */
+export function getConditionalEventChoice(
+  event: GameEvent,
+  state: {
+    unlockedTechs: readonly string[];
+    honeytrapQuarters: number;
+    defenseTier: number;
+    characters: readonly { archetype: string; name: string; leverage: number }[];
+  },
+): import('./types').EventChoice | null {
+  const minister = state.characters.find(
+    (c) => c.archetype === 'Trade Minister' && c.leverage >= 25,
+  );
+
+  if (
+    (event.category === 'supply' || event.id === 'rare_earth_embargo') &&
+    state.unlockedTechs.includes('dual_source_gases')
+  ) {
+    return {
+      id: `lev_dual_${event.id}`,
+      label: 'Activate Dual-Source Strategic Reserve',
+      description: 'Bypass the squeeze cleanly using your pre-qualified backup chemical pipeline.',
+      conditionBadge: 'TECH: DUAL-SOURCE',
+      immediateText: '-$8M logistics fee, +6 R&D, -2 Tension',
+      delayedText: 'Zero defect spike!',
+      immediate: { cashM: -8, rd: 6, tension: -2 },
+    };
+  }
+
+  if (event.category === 'geopolitics' && minister) {
+    return {
+      id: `lev_minister_${event.id}`,
+      label: `Invoke ${minister.name}'s Diplomatic Backchannel`,
+      description: 'Cash political capital with your allied Trade Minister for a favorable diplomatic carve-out.',
+      conditionBadge: `FAVOR: ${minister.name.toUpperCase()}`,
+      immediateText: '-12 Tension, +1.5% Market Share, $0 Cash',
+      delayedText: 'Shielded trade corridor for 2 quarters',
+      immediate: { tension: -12, marketShare: 1.5 },
+      ongoing: {
+        label: 'Ministerial Carve-Out',
+        durationQuarters: 2,
+        modifiers: { tensionPerQuarter: -1.0 },
+      },
+    };
+  }
+
+  if (event.category === 'hazard' && state.unlockedTechs.includes('grid_microturbine')) {
+    return {
+      id: `lev_microgrid_${event.id}`,
+      label: 'Island Campus onto Dedicated Clean Microgrid',
+      description: 'Keep every lithography scanner rock-steady off-grid while rivals pause.',
+      conditionBadge: 'TECH: CLEAN MICROGRID',
+      immediateText: '-$6M switching cost, +1.4% Share',
+      delayedText: '+8% reliability revenue bonus next quarter',
+      immediate: { cashM: -6, marketShare: 1.4 },
+      ongoing: {
+        label: 'Off-Grid Reliability Premium',
+        durationQuarters: 2,
+        modifiers: { revenueMultiplier: 1.08 },
+      },
+    };
+  }
+
+  if (event.category === 'market' && state.honeytrapQuarters > 0) {
+    return {
+      id: `lev_honeytrap_${event.id}`,
+      label: 'Deploy Counter-Intel Telemetry Advantage',
+      description: 'Leverage your active Honeytrap intelligence to out-position rival bids cleanly.',
+      conditionBadge: 'ACTIVE: HONEYTRAP',
+      immediateText: '+$28M margin, +10 R&D, +1.8% Share',
+      immediate: { cashM: 28, rd: 10, marketShare: 1.8 },
+    };
+  }
+
+  return null;
+}
+
+export function getCrisisCounterHint(eventId: string): string {
+  switch (eventId) {
+    case 'super_typhoon':
+    case 'grid_brownout':
+      return 'Add a Power Heart or hold $30M cash reserve.';
+    case 'regional_drought':
+      return 'Add a Chip Spa or research Closed-Loop UPW Reclaim.';
+    case 'seismic_tremor':
+    case 'cleanroom_excursion':
+      return 'Hold $30M cash for rapid laser re-calibration.';
+    case 'export_sanctions':
+    case 'diplomatic_summit':
+      return 'Build a Trade Bridge or build leverage with a Trade Minister.';
+    case 'rare_earth_embargo':
+    case 'photoresist_shortage':
+    case 'optics_delay':
+      return 'Stockpile materials or research Dual-Source Neon & Resists.';
+    default:
+      return 'Maintain healthy cash & cooling headroom.';
+  }
+}

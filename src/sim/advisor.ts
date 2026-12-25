@@ -201,3 +201,57 @@ export function getAdvisorTip(state: GameState): AdvisorTip {
     fabipediaId: 'region_foundry_econ',
   };
 }
+
+export interface GuidedStepStatus {
+  stepNumber: 1 | 2 | 3 | 4;
+  label: string;
+  progressText: string;
+  done: boolean;
+  ctaTarget: 'build' | 'tech' | 'sku' | 'empire';
+  fabipediaId: string;
+}
+
+/**
+ * shapez-inspired zero-wall-of-text progressive disclosure guide for Quarters 1-3:
+ * Reveals 1 crisp actionable objective at a time without blocking Veteran players.
+ */
+export function getGuidedOnboardingStep(state: GameState): GuidedStepStatus {
+  if (state.buildingsConstructed === 0) {
+    return {
+      stepNumber: 1,
+      label: 'Place 1 Dust Zapper on the pulsing emerald pad, then click Next Quarter',
+      progressText: '0/1 Built',
+      done: false,
+      ctaTarget: 'build',
+      fabipediaId: 'bldg_cleanroom_hepa',
+    };
+  }
+  if (state.unlockedTechs.length === 0) {
+    return {
+      stepNumber: 2,
+      label: 'Open Tech Tree (T) and unlock your first breakthrough (14nm or Subsidies)',
+      progressText: `${Math.floor(state.rdPoints)}/22 R&D`,
+      done: false,
+      ctaTarget: 'tech',
+      fabipediaId: 'tech_finfet_gaa',
+    };
+  }
+  if (state.skus.length <= 1) {
+    return {
+      stepNumber: 3,
+      label: 'Open Empire → Silicon & SKUs to tape out your first custom GPU or CPU (-$18M)',
+      progressText: '0/1 Custom SKU',
+      done: false,
+      ctaTarget: 'sku',
+      fabipediaId: 'm7_thermal_throttling',
+    };
+  }
+  return {
+    stepNumber: 4,
+    label: 'Full Grand Strategy active — monitor World Wire, Brinkmanship & Race to 2nm/Orbit!',
+    progressText: 'Ready',
+    done: true,
+    ctaTarget: 'empire',
+    fabipediaId: 'm7_brinkmanship_thresholds',
+  };
+}

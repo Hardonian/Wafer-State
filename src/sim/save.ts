@@ -2,9 +2,9 @@ import { computeCampaignScore } from './achievements';
 import { createInitialState, evaluateCampus } from './engine';
 import type { GameState } from './types';
 
-export const SAVE_SCHEMA_VERSION = 4;
-export const STORAGE_KEY_SAVE = 'wafer_state_save_v4';
-export const STORAGE_KEY_PROFILE = 'wafer_state_profile_v4';
+export const SAVE_SCHEMA_VERSION = 5;
+export const STORAGE_KEY_SAVE = 'wafer_state_save_v5';
+export const STORAGE_KEY_PROFILE = 'wafer_state_profile_v5';
 
 export interface DailyLeaderboardEntry {
   dateKey: string;
@@ -224,6 +224,10 @@ export function deserializeSave(
     quartersLimit: typeof rawState.quartersLimit === 'number' ? rawState.quartersLimit : baseline.quartersLimit,
     chronicle: Array.isArray(rawState.chronicle) ? rawState.chronicle : baseline.chronicle,
     activeModPack: rawState.activeModPack ?? null,
+    upcomingCrisis: rawState.upcomingCrisis ?? null,
+    bridgeLoanTaken: Boolean(rawState.bridgeLoanTaken),
+    bridgeLoanQuartersLeft: typeof rawState.bridgeLoanQuartersLeft === 'number' ? rawState.bridgeLoanQuartersLeft : 0,
+    lastTickMs: typeof rawState.lastTickMs === 'number' ? rawState.lastTickMs : 0,
   };
 
   // Re-evaluate live physics to ensure zero stale or NaN values
