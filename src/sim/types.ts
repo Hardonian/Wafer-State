@@ -327,4 +327,8 @@ export interface GameState {
   storyFlags: string[];
   seenStoryBeatIds: string[];
   pendingStoryBeatId: string | null;
+
+  // Milestone 10 Red-Team Exploit Guards (per-quarter / cooldown tracking)
+  opsThisQuarter?: number;
+  backroomCooldowns?: Record<string, number>;
 }

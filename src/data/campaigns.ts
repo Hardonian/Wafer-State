@@ -56,7 +56,7 @@ export interface CampaignScenarioSpec {
     activeNode?: NodeTier;
     unlockedTechs?: string[];
     defenseTier?: 0 | 1 | 2 | 3;
-    macroPhase?: 'balanced_growth' | 'ai_surge' | 'inventory_glut' | 'defense_rearmament';
+    macroPhase?: 'balanced_growth' | 'smartphone_boom' | 'ai_surge' | 'inventory_glut' | 'defense_rearmament';
   };
   goal: ScenarioGoalCheck;
   medals: MedalThresholds;
@@ -85,7 +85,7 @@ export const CAMPAIGN_ACTS: CampaignScenarioSpec[] = [
       cashM: 225,
       rdPoints: 34,
       tension: 18,
-      macroPhase: 'smartphone_boom' as unknown as 'ai_surge',
+      macroPhase: 'smartphone_boom',
     },
     goal: {
       minNodeOrder: 2, // 7nm

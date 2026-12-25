@@ -25,6 +25,8 @@ export interface ScientistProfile {
   burnout: number; // 0..100
   poachingRisk: number; // 0..100
   poachAlertActive: boolean;
+  lastPublishQuarter?: number;
+  lastClassifyQuarter?: number;
   bonusSummary: string;
   fabipediaId: string;
 }
@@ -344,6 +346,14 @@ export function scientistPaperPolicy(
   fabSet.add('m4_scientists_rd');
 
   if (policy === 'publish_open') {
+    if (sci.lastPublishQuarter !== undefined && state.quarter - sci.lastPublishQuarter < 3) {
+      const wait = 3 - (state.quarter - sci.lastPublishQuarter);
+      return {
+        state,
+        ok: false,
+        message: `${sci.name} needs ${wait} more quarter${wait === 1 ? '' : 's'} of lab results before publishing another open paper.`,
+      };
+    }
     // Open publication boosts reputation, morale & grants, helps rivals slightly
     const grantM = 18 + sci.skillTier * 3;
     return {
@@ -355,7 +365,12 @@ export function scientistPaperPolicy(
         tension: Number(Math.max(0, state.tension - 4).toFixed(1)),
         scientists: state.scientists.map((s) =>
           s.id === scientistId
-            ? { ...s, morale: clamp(s.morale + 12, 0, 100), burnout: clamp(s.burnout - 6, 0, 100) }
+            ? {
+                ...s,
+                morale: clamp(s.morale + 12, 0, 100),
+                burnout: clamp(s.burnout - 6, 0, 100),
+                lastPublishQuarter: state.quarter,
+              }
             : s,
         ),
         corps: state.corps.map((c) =>
@@ -369,6 +384,14 @@ export function scientistPaperPolicy(
   }
 
   if (policy === 'classify_secret') {
+    if (sci.lastClassifyQuarter !== undefined && state.quarter - sci.lastClassifyQuarter < 3) {
+      const wait = 3 - (state.quarter - sci.lastClassifyQuarter);
+      return {
+        state,
+        ok: false,
+        message: `${sci.name} needs ${wait} more quarter${wait === 1 ? '' : 's'} before filing another classified breakthrough.`,
+      };
+    }
     // Classify as trade secret: +R&D moat, raises espionage target suspicion/heat slightly
     const rdGain = 14 + sci.skillTier * 3;
     return {
@@ -380,7 +403,12 @@ export function scientistPaperPolicy(
         suspicion: clamp(state.suspicion + 6, 0, 100),
         scientists: state.scientists.map((s) =>
           s.id === scientistId
-            ? { ...s, burnout: clamp(s.burnout + 8, 0, 100), poachingRisk: clamp(s.poachingRisk + 10, 0, 100) }
+            ? {
+                ...s,
+                burnout: clamp(s.burnout + 8, 0, 100),
+                poachingRisk: clamp(s.poachingRisk + 10, 0, 100),
+                lastClassifyQuarter: state.quarter,
+              }
             : s,
         ),
         unlockedFabipedia: Array.from(fabSet),

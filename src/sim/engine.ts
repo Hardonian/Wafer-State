@@ -318,7 +318,7 @@ export function evaluateCampus(state: GameState): {
   let talentSkill = clamp(k.talentSkill, 15, 100);
   const waferStarts = k.waferStarts;
   let rdPerQuarter = k.rdPerQuarter;
-  const upkeepM = k.upkeepM;
+  const upkeepM = Math.max(2, k.upkeepM);
   const tensionRelief = k.tensionRelief;
   const adjacencyYieldSum = k.adjacencyYieldSum;
   const lithoCount = k.lithoCount;
@@ -1457,6 +1457,12 @@ export function advanceQuarter(state: GameState): GameState {
     worldWire: aiStep.worldWire,
     rivalPriceWarDelta: aiStep.playerRevenueMultDelta,
     bridgeLoanQuartersLeft: Math.max(0, state.bridgeLoanQuartersLeft - 1),
+    opsThisQuarter: 0,
+    backroomCooldowns: Object.fromEntries(
+      Object.entries(state.backroomCooldowns ?? {})
+        .map(([k, v]) => [k, v - 1] as const)
+        .filter(([, v]) => v > 0),
+    ),
   };
 
   // Mindustry-inspired 1-quarter Early-Warning Crisis Radar:

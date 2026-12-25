@@ -106,6 +106,23 @@ export function executeCovertOp(
   }
   const op = COVERT_OPS[opId];
   if (!op) return { state, ok: false, caught: false, message: 'Unknown operation.' };
+  const usedThisQtr = state.opsThisQuarter ?? 0;
+  if (usedThisQtr >= 2) {
+    return {
+      state,
+      ok: false,
+      caught: false,
+      message: 'Intelligence cell at max capacity (2 covert ops per quarter).',
+    };
+  }
+  if (opId === 'counter_intel_honeytrap' && state.honeytrapQuarters >= 3) {
+    return {
+      state,
+      ok: false,
+      caught: false,
+      message: 'Counter-Intel Honeytrap is already freshly armed!',
+    };
+  }
   if (state.cashM < op.costM) {
     return { state, ok: false, caught: false, message: `Need $${op.costM}M covert budget.` };
   }
@@ -146,6 +163,7 @@ export function executeCovertOp(
           },
         ],
         opsExecuted: state.opsExecuted + 1,
+        opsThisQuarter: usedThisQtr + 1,
       },
     };
   }
@@ -179,6 +197,7 @@ export function executeCovertOp(
         corps: nextCorps,
         unlockedFabipedia: Array.from(fabSet),
         opsExecuted: state.opsExecuted + 1,
+        opsThisQuarter: usedThisQtr + 1,
         visualCues: [
           {
             id: `cue_esp_caught_${state.quarter}_${state.opsExecuted}`,
@@ -243,6 +262,7 @@ export function executeCovertOp(
       corps: nextCorps,
       unlockedFabipedia: Array.from(fabSet),
       opsExecuted: state.opsExecuted + 1,
+      opsThisQuarter: usedThisQtr + 1,
       visualCues: [
         {
           id: `cue_esp_ok_${state.quarter}_${state.opsExecuted}`,

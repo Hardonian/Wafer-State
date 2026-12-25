@@ -31,6 +31,7 @@ export interface CharacterProfile {
   leverage: number; // 0..100 (favors player holds over them)
   loyalty: number; // 0..100 (higher = lower whistleblower risk)
   scandalRisk: number; // 0..100
+  lastSummitQuarter?: number;
   callout: string;
   fabipediaId: string;
 }
@@ -454,6 +455,9 @@ export function interactWithCharacter(
   fabSet.add(ch.fabipediaId);
 
   if (action === 'build_rapport') {
+    if (ch.lastSummitQuarter === state.quarter) {
+      return { state, ok: false, message: `Already hosted ${ch.name} this quarter — try again next quarter.` };
+    }
     const costM = 12;
     if (state.cashM < costM) return { state, ok: false, message: `Need $${costM}M for summit hosting.` };
     const nextChars = state.characters.map((c) =>
@@ -463,6 +467,7 @@ export function interactWithCharacter(
             affinity: clamp(c.affinity + 16, -100, 100),
             leverage: clamp(c.leverage + 10, 0, 100),
             loyalty: clamp(c.loyalty + 6, 0, 100),
+            lastSummitQuarter: state.quarter,
           }
         : c,
     );

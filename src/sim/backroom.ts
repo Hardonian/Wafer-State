@@ -117,6 +117,23 @@ export function executeBackroomDeal(
   }
   const spec = BACKROOM_DEALS[dealId];
   if (!spec) return { state, ok: false, exposed: false, message: 'Unknown backroom deal.' };
+  const cooldowns = state.backroomCooldowns ?? {};
+  if ((cooldowns[dealId] ?? 0) > 0) {
+    return {
+      state,
+      ok: false,
+      exposed: false,
+      message: `${spec.name} is cooling down (${cooldowns[dealId]} qtr${cooldowns[dealId] === 1 ? '' : 's'} left).`,
+    };
+  }
+  if (dealId !== 'nda_hush_settlement' && (cooldowns['_offensive'] ?? 0) > 0) {
+    return {
+      state,
+      ok: false,
+      exposed: false,
+      message: 'Only 1 shadow backroom deal can be brokered per quarter to avoid immediate audit freeze.',
+    };
+  }
   if (state.cashM < spec.costM) {
     return { state, ok: false, exposed: false, message: `Need $${spec.costM}M for this deal.` };
   }
@@ -212,6 +229,12 @@ export function executeBackroomDeal(
     }
   }
 
+  const nextCooldowns: Record<string, number> = {
+    ...cooldowns,
+    [dealId]: dealId === 'nda_hush_settlement' ? 1 : dealId === 'offbook_subsidy_swap' ? 4 : 3,
+    ...(dealId !== 'nda_hush_settlement' ? { _offensive: 1 } : {}),
+  };
+
   return {
     ok: true,
     exposed,
@@ -228,6 +251,7 @@ export function executeBackroomDeal(
       activeEffects: nextEffects,
       corps: nextCorps,
       scientists: nextScientists,
+      backroomCooldowns: nextCooldowns,
       unlockedFabipedia: Array.from(fabSet),
       visualCues: [
         {

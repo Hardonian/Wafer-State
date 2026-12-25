@@ -640,6 +640,8 @@ export function getOwnedCorpBonuses(corps: readonly MegaCorpState[]) {
     if (c.supplierPriorityLock && !c.acquiredByPlayer) {
       if (c.id === 'vanguard_litho') defectMult *= 0.92;
       if (c.id === 'nordic_minerals') supplyMitigationBonus += 0.35;
+      if (c.id === 'lumen_photonics') packagingMult *= 1.1;
+      if (c.id === 'helvetia_cryo') defectMult *= 0.94;
     }
 
     if (c.id === 'aegis_orbital' && (c.acquiredByPlayer || c.attitude >= 35 || c.playerStakePct >= 30)) {
@@ -682,12 +684,32 @@ export function getOwnedCorpBonuses(corps: readonly MegaCorpState[]) {
         bonusRdPerQuarter += 14;
         marketShareCapBonus += 6;
         break;
+      case 'stratacloud':
+        revenueMult *= 1.1;
+        marketShareCapBonus += 4;
+        break;
       case 'ironcrest_defense':
         defenseCashPerQuarter += 22;
         break;
       case 'aegis_orbital':
         launchSuccessBonus += 0.12;
         bonusRdPerQuarter += 8;
+        break;
+      case 'lumen_photonics':
+        packagingMult *= 1.16;
+        bonusRdPerQuarter += 10;
+        break;
+      case 'helvetia_cryo':
+        defectMult *= 0.92;
+        bonusRdPerQuarter += 12;
+        break;
+      case 'synapse_robotics':
+        revenueMult *= 1.12;
+        marketShareCapBonus += 5;
+        break;
+      case 'selene_foundry':
+        waferOutputMult *= 1.18;
+        defectMult *= 0.94;
         break;
     }
   }

@@ -23,6 +23,7 @@ export function buyCorpStake(
   stepPct = 15,
 ): { state: GameState; ok: boolean; error?: string; message?: string } {
   if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  const safeStep = clamp(Math.round(stepPct), 5, 60);
   const corp = state.corps.find((c) => c.id === corpId);
   if (!corp) return { state, ok: false, error: 'Corporation not found.' };
   if (corp.acquiredByPlayer) return { state, ok: false, error: 'Already 100% owned.' };
@@ -30,12 +31,12 @@ export function buyCorpStake(
     return { state, ok: false, error: 'Use Hostile Takeover to acquire remaining control.' };
   }
 
-  const cost = getStakePurchaseCostM(corp, stepPct);
+  const cost = getStakePurchaseCostM(corp, safeStep);
   if (state.cashM < cost) {
-    return { state, ok: false, error: `Need $${cost}M to buy ${stepPct}% stake.` };
+    return { state, ok: false, error: `Need $${cost}M to buy ${safeStep}% stake.` };
   }
 
-  const nextStake = Math.min(60, corp.playerStakePct + stepPct);
+  const nextStake = Math.min(60, corp.playerStakePct + safeStep);
   const unlockedLock =
     corp.sector === 'optics_supply' && nextStake >= 30 && !corp.supplierPriorityLock;
 
@@ -84,12 +85,17 @@ export function sellCorpStake(
   stepPct = 15,
 ): { state: GameState; ok: boolean; error?: string } {
   if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
+  const safeStep = clamp(Math.round(stepPct), 5, 60);
   const corp = state.corps.find((c) => c.id === corpId);
-  if (!corp || corp.acquiredByPlayer || corp.playerStakePct < stepPct) {
+  if (!corp || corp.acquiredByPlayer || corp.playerStakePct < safeStep) {
     return { state, ok: false, error: 'No minority stake available to liquidate.' };
   }
-  const proceeds = Math.round(corp.marketCapM * (stepPct / 100) * 0.92);
-  const nextStake = Math.max(0, corp.playerStakePct - stepPct);
+  // Apply matching distress discount + 10% liquidation spread so buy->sell in same turn can never arbitrage cash
+  const buyEquivalent = getStakePurchaseCostM(corp, safeStep);
+  const distressMult = corp.distressed ? 0.84 : 1.0;
+  const rawProceeds = Math.round(corp.marketCapM * (safeStep / 100) * distressMult * 0.9);
+  const proceeds = Math.max(5, Math.min(buyEquivalent - 1, rawProceeds));
+  const nextStake = Math.max(0, corp.playerStakePct - safeStep);
   const nextCorps = state.corps.map((c) =>
     c.id === corpId
       ? {
@@ -186,6 +192,7 @@ export function defendHostileBid(
   state: GameState,
   defense: 'poison_pill' | 'sovereign_veto',
 ): { state: GameState; ok: boolean; error?: string; message?: string } {
+  if (state.status !== 'playing') return { state, ok: false, error: 'Campaign has ended.' };
   const bid = state.incomingTakeoverBid;
   if (!bid) return { state, ok: false, error: 'No active hostile takeover bid.' };
 

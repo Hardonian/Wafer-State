@@ -340,7 +340,7 @@ export function evaluateSkuPortfolio(
   return {
     updatedSkus,
     bonusRevenueM: Number(bonusRevenueM.toFixed(1)),
-    benchmarkShareBonus,
+    benchmarkShareBonus: Number(Math.min(0.9, benchmarkShareBonus).toFixed(2)),
   };
 }
 
@@ -359,6 +359,14 @@ export function launchNewSku(
   },
 ): { state: GameState; ok: boolean; message: string; pressReview?: PressReviewCard } {
   if (state.status !== 'playing') return { state, ok: false, message: 'Campaign has ended.' };
+  const activeCount = state.skus.filter((s) => s.active).length;
+  if (activeCount >= 6) {
+    return {
+      state,
+      ok: false,
+      message: 'Active silicon lineup full (max 6 active SKUs). Retire an older SKU first!',
+    };
+  }
   const spec = COMPUTE_CLASSES[opts.computeClass];
   if (spec.requiresDefenseTier && state.defenseTier < spec.requiresDefenseTier) {
     return {
