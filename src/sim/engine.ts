@@ -1487,7 +1487,7 @@ export function advanceQuarter(state: GameState): GameState {
     prevMarketShare: state.marketShare,
     nextMarketShare: nextShare,
     auditHeat: state.auditHeat,
-    whistleblowerTriggered: charStep.whistleblowerTriggered,
+    whistleblowerTriggered: Boolean(charStep.whistleblowerTriggered),
     majorDefectScandal: yld.yieldPct < 45 && res.waferStarts > 0,
   });
   const nextSuspicion = clamp(state.suspicion - (state.honeytrapQuarters > 0 ? 8 : 4), 0, 100);

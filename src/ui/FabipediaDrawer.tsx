@@ -408,7 +408,7 @@ export const FabipediaDrawer: React.FC<FabipediaDrawerProps> = ({
                           <button
                             key={opt}
                             type="button"
-                            aria-pressed={picked || showCorrect}
+                            aria-pressed={Boolean(picked || showCorrect)}
                             onClick={() => {
                               setQuizGuess((prev) => ({ ...prev, [activeEntry.id]: idx }));
                               const check = validateQuizAnswer(activeEntry.id, idx);

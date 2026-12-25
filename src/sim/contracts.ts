@@ -107,7 +107,12 @@ const CONTRACT_TEMPLATES: ContractTemplate[] = [
     kind: 'dual_source_hbm',
     minEra: 1,
     isEligible: (s) =>
-      s.supplyChain.some((m) => (m.id === 'hbm_stacks' || m.id === 'neon_gas') && !m.dualSourced && !m.verticalIntegrated),
+      s.supplyChain.some(
+        (m) =>
+          (m.id === 'hbm_stacks' || m.id === 'noble_gases') &&
+          !m.dualSourced &&
+          !m.verticalIntegrated,
+      ),
     build: (s, era, grantMult) => {
       const cashM = Math.round(22 * grantMult);
       return {
@@ -408,7 +413,7 @@ export function evaluateSideContracts(
     } else if (c.kind === 'dual_source_hbm') {
       const hasDual = state.supplyChain.some(
         (m) =>
-          (m.id === 'hbm_stacks' || m.id === 'neon_gas') &&
+          (m.id === 'hbm_stacks' || m.id === 'noble_gases') &&
           (m.dualSourced || m.verticalIntegrated),
       );
       if (hasDual) progress = 1;
