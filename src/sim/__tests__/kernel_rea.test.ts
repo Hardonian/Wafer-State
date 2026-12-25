@@ -253,7 +253,9 @@ describe('Milestone 7: Packed Typed-Array Kernel, WFS1 Binary CRC32 Codec & Clea
       const tPacked0 = performance.now();
       let packedSink = 0;
       for (let i = 0; i < ITERS; i++) {
-        packedSink += evaluatePackedCampusKernel(SHARED_KERNEL_BUFFER, kernelMults).waferStarts;
+        packGridIntoBuffer(benchState.grid, SHARED_KERNEL_BUFFER);
+        packedSink +=
+          Math.round(evaluatePackedCampusKernel(SHARED_KERNEL_BUFFER, kernelMults).waferStarts * 10) / 10;
       }
       const packedMs = performance.now() - tPacked0;
 

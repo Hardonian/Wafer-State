@@ -9,9 +9,18 @@ export default defineConfig({
     chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'three-vendor': ['three'],
-          'react-vendor': ['react', 'react-dom', 'lucide-react'],
+        manualChunks: (id: string) => {
+          if (id.includes('node_modules/three')) return 'three-vendor';
+          if (
+            id.includes('node_modules/react') ||
+            id.includes('node_modules/react-dom') ||
+            id.includes('node_modules/lucide-react')
+          ) {
+            return 'react-vendor';
+          }
+          if (id.includes('/src/data/')) return 'game-data';
+          if (id.includes('/src/sim/')) return 'sim-engine';
+          return undefined;
         },
       },
     },
